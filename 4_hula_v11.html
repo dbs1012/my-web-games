@@ -1,0 +1,1885 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>4인용 훌라 (HULA) 마스터</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --card-h: clamp(88px, 16.5vh, 138px);
+            --card-w: calc(var(--card-h) * 0.695);
+            --deck-card-h: clamp(78px, 13.8vh, 118px);
+            --deck-card-w: calc(var(--deck-card-h) * 0.695);
+            --meld-card-h: clamp(58px, 10.5vh, 88px);
+            --meld-card-w: calc(var(--meld-card-h) * 0.695);
+            --ai-card-h: clamp(50px, 8.6vh, 76px);
+            --ai-card-w: calc(var(--ai-card-h) * 0.695);
+        }
+
+        * { box-sizing: border-box; }
+
+        html, body {
+            width: 100vw;
+            height: 100dvh;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            font-family: 'Noto Sans KR', sans-serif;
+            background: radial-gradient(circle at center, #1b5e3a 0%, #0d3b22 70%, #072213 100%);
+            user-select: none;
+        }
+
+        .playing-card {
+            width: var(--card-w);
+            height: var(--card-h);
+            background: #ffffff;
+            border-radius: clamp(7px, 1.1vh, 11px);
+            box-shadow: 0 4px 10px rgba(0,0,0,0.42), inset 0 0 0 1px rgba(0,0,0,0.14);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: clamp(3px, 0.6vh, 6px) clamp(4px, 0.7vh, 7px);
+            position: relative;
+            transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.18s ease, margin 0.18s ease;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+
+        .playing-card:hover {
+            transform: translateY(-8px);
+            box-shadow: 0 10px 20px rgba(0,0,0,0.55);
+            z-index: 20 !important;
+        }
+
+        .playing-card.selected {
+            transform: translateY(-16px);
+            box-shadow: 0 0 0 3px #fbbf24, 0 14px 24px rgba(0,0,0,0.65);
+            z-index: 30 !important;
+        }
+
+        /* 손패 안내 표시 */
+        .playing-card.mark-layoff { outline: 3px solid #22d3ee; outline-offset: 2px; }
+        .playing-card.mark-meld { outline: 3px solid #4ade80; outline-offset: 2px; }
+        .playing-card.mark-seven { outline: 3px solid #e879f9; outline-offset: 2px; }
+        .card-tags { position: absolute; top: -10px; left: 2px; display: flex; gap: 2px; z-index: 15; pointer-events: none; }
+        .card-tag { font-size: 9px; font-weight: 900; line-height: 1; padding: 2px 3px; border-radius: 4px; color: #0f172a; white-space: nowrap; box-shadow: 0 1px 3px rgba(0,0,0,0.5); }
+        .tag-seven { background: #e879f9; }
+        .tag-meld { background: #4ade80; }
+        .tag-layoff { background: #22d3ee; }
+        .tag-must { background: #fb7185; }
+        .meld-group.layoff-target { outline: 3px dashed #22d3ee; outline-offset: 1px; }
+
+        /* 카드 나눠주기 */
+        .deal-card { position: fixed; z-index: 45; border-radius: 7px; pointer-events: none; margin: 0; }
+        .deal-slot { visibility: hidden; }
+
+        /* 새로 받은 카드 / 가져올 수 있는 버린 패 */
+        .playing-card.new-card { transform: translateY(-10px); box-shadow: 0 0 14px 5px rgba(251, 191, 36, 0.9); }
+        .playing-card.new-card.selected { transform: translateY(-16px); }
+        .tag-new { background: #fbbf24; }
+        @keyframes glow-take { 0%, 100% { box-shadow: 0 0 4px 2px rgba(250, 204, 21, 0.6); } 50% { box-shadow: 0 0 16px 7px rgba(250, 204, 21, 0.95); } }
+        .playing-card.can-take { animation: glow-take 1.1s infinite; }
+        .take-note { font-size: 11px; font-weight: 900; background: #fbbf24; color: #0f172a; padding: 2px 8px; border-radius: 99px; white-space: nowrap; }
+
+        /* 라운드 결과 (게임 화면 위에 표시) */
+        .seat-result { font-size: 13px; font-weight: 900; padding: 2px 8px; border-radius: 8px; background: rgba(0,0,0,0.65); white-space: nowrap; text-align: center; }
+        .winner-seat { border-color: #fbbf24 !important; box-shadow: 0 0 0 3px #fbbf24, 0 0 22px rgba(251, 191, 36, 0.85) !important; }
+        .revealed { flex-direction: row !important; flex-wrap: wrap; gap: 3px; align-content: center; }
+        .revealed > * { margin: 0 !important; }
+        @media (max-height: 760px) { .mark-legend { display: none; } }
+
+        .playing-card.table-pile {
+            width: var(--deck-card-w);
+            height: var(--deck-card-h);
+        }
+
+        .playing-card.mini {
+            width: var(--meld-card-w);
+            height: var(--meld-card-h);
+            padding: 2px 3px;
+            border-radius: 6px;
+        }
+
+        .pip-grid { position: absolute; inset: 15% 18%; pointer-events: none; }
+        .playing-card.mini .pip-grid { inset: 14% 16%; }
+
+        .pip-item { position: absolute; transform: translate(-50%, -50%); line-height: 1; font-weight: 900; }
+        .pip-item.inverted { transform: translate(-50%, -50%) rotate(180deg); }
+
+        .card-back {
+            background: repeating-linear-gradient(45deg, #1e3a8a, #1e3a8a 5px, #2563eb 5px, #2563eb 10px);
+            border: 2px solid #ffffff;
+            box-shadow: 0 3px 7px rgba(0,0,0,0.45);
+            flex-shrink: 0;
+        }
+
+        .card-back.ai-horiz { width: var(--ai-card-w); height: var(--ai-card-h); border-radius: 6px; }
+        .card-back.ai-vert { width: var(--ai-card-h); height: var(--ai-card-w); border-radius: 6px; }
+
+        .meld-group { transition: all 0.2s ease; }
+        .meld-group:hover {
+            background-color: rgba(255, 255, 255, 0.16);
+            box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.75);
+            transform: scale(1.02);
+        }
+
+        @keyframes pulse-border {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.75); }
+            50% { box-shadow: 0 0 0 5px rgba(250, 204, 21, 0); }
+        }
+        .active-turn-badge {
+            animation: pulse-border 1.6s infinite;
+            border-color: #facc15 !important;
+        }
+
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-track { background: rgba(0, 0, 0, 0.2); border-radius: 4px; }
+        ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.35); border-radius: 4px; }
+
+        .unmeld-badge { background: #dc2626; color: #fff; font-size: 10px; font-weight: 900; padding: 1px 6px; border-radius: 99px; margin-left: 4px; }
+        .hula-badge { background: #8b5cf6; color: #fff; font-size: 10px; font-weight: 900; padding: 1px 6px; border-radius: 99px; margin-left: 4px; }
+
+        /* 훌라 축하 연출 (z-index: 100으로 모달보다 위에 표시) */
+        #hula-overlay {
+            position: fixed; inset: 0; background: rgba(0, 0, 0, 0.85); z-index: 100;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            opacity: 0; pointer-events: none; transition: opacity 0.5s ease;
+            backdrop-filter: blur(4px);
+        }
+        #hula-overlay.show { opacity: 1; pointer-events: auto; }
+
+        @keyframes hula-pop {
+            0% { transform: scale(0.3) rotate(-15deg); opacity: 0; }
+            60% { transform: scale(1.15) rotate(5deg); opacity: 1; }
+            100% { transform: scale(1) rotate(0deg); opacity: 1; }
+        }
+        .hula-title {
+            font-size: 6rem; font-weight: 900; color: #fbbf24; letter-spacing: 0.05em;
+            text-shadow: 0 0 20px rgba(251, 191, 36, 0.8), 0 10px 30px rgba(0,0,0,0.5);
+            animation: hula-pop 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+        }
+        .hula-subtitle {
+            font-size: 2rem; font-weight: 700; color: #fff; margin-top: 1rem;
+            animation: hula-pop 1s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+        }
+
+        /* ===== 화면 크기 대응 ===== */
+        #table-melds { align-content: safe center; justify-content: safe center; min-height: 0; }
+        /* 등록 패가 작아지면 숫자+무늬만 크게 표시 */
+        #table-melds.tiny .playing-card.mini { padding: 1px; border-radius: 4px; justify-content: flex-start; }
+        #table-melds.tiny .playing-card.mini > :not(:first-child) { display: none; }
+        #table-melds.tiny .playing-card.mini > :first-child { width: auto; align-self: flex-start; min-width: 62%; }
+        #table-melds.tiny .playing-card.mini > :first-child span { font-size: calc(var(--meld-card-h) * 0.34); line-height: 1.05; }
+        #table-melds.tiny .meld-group { padding: 2px; }
+        .hula-title { font-size: clamp(2.6rem, 13vw, 6rem); white-space: nowrap; }
+        .hula-subtitle { font-size: clamp(1rem, 5vw, 2rem); text-align: center; padding: 0 12px; }
+
+        /* 작은 화면 공통 (휴대폰 세로 / 낮은 창) */
+        @media (max-width: 639px), (max-height: 640px) {
+            header { padding: 3px 6px !important; gap: 4px !important; }
+            header > div:nth-child(2) { padding: 2px 4px !important; gap: 4px !important; min-width: 0; }
+            header button { padding: 2px 6px !important; font-size: 11px !important; white-space: nowrap; }
+            #game { padding: 3px 4px !important; gap: 3px !important; }
+            #hand-1:not(.revealed), #hand-2:not(.revealed), #hand-3:not(.revealed) { display: none !important; }
+            .revealed { height: auto !important; flex: 0 0 auto !important; gap: 2px; }
+            .revealed span { font-size: 10px; padding: 0 3px; }
+            [id^="player-box-"] { padding: 3px 5px !important; border-radius: 8px !important; }
+            [id^="player-box-"] span, [id^="status-"] { font-size: 11px !important; }
+            .seat-result, .take-note { white-space: normal !important; text-align: center; font-size: 10px !important; }
+            #board { padding: 4px !important; border-radius: 10px !important; }
+            #meld-panel { padding: 4px !important; }
+            #meld-panel > div:first-child { margin-bottom: 2px !important; }
+            #meld-panel > div:first-child span { font-size: 11px !important; }
+            .meld-help, .mark-legend { display: none !important; }
+            #player-area { padding: 4px 6px !important; gap: 2px !important; border-radius: 10px !important; }
+            #player-area button { padding: 5px 8px !important; font-size: 12px !important; white-space: nowrap; }
+            #hand-0 { padding: 8px 4px 0 !important; height: calc(var(--card-h) + 10px) !important; }
+            .card-tags { top: auto; bottom: 2px; left: 2px; flex-direction: column; align-items: flex-start; }
+            .card-tag { font-size: 8px; padding: 1px 2px; }
+            [id^="status-"] { white-space: nowrap; padding-left: 3px !important; padding-right: 3px !important; }
+            #table-melds { gap: 4px !important; padding: 2px !important; }
+            #hand-0 { min-width: 0; }
+            /* 작아진 손패 카드에 맞춰 글자·무늬 축소 */
+            #hand-0 .playing-card > div:first-child span, #hand-0 .playing-card > .rotate-180 span { font-size: calc(var(--card-h) * 0.17) !important; }
+            #hand-0 .pip-item { font-size: calc(var(--card-h) * 0.13) !important; }
+            #hand-0 .playing-card svg, #hand-0 .tracking-widest { display: none; }
+            .playing-card.table-pile .pip-item { font-size: calc(var(--deck-card-h) * 0.13) !important; }
+            .playing-card.table-pile svg, .playing-card.table-pile .tracking-widest { display: none; }
+            .playing-card.table-pile > div > span { font-size: calc(var(--deck-card-h) * 0.17) !important; }
+            .playing-card.table-pile > .absolute { inset: 18% !important; }
+            #result-panel > div { padding: 10px !important; max-height: 92dvh !important; }
+        }
+
+        /* 휴대폰 세로: AI 3명을 위에 한 줄로, 바닥 패는 전체 폭 사용 */
+        @media (max-width: 639px) {
+            :root {
+                --card-h: clamp(64px, min(13dvh, 23vw), 100px);
+                --deck-card-h: clamp(50px, 9dvh, 80px);
+                --meld-card-h: clamp(46px, 8dvh, 66px);
+            }
+            header > div:first-child, header > div:nth-child(2) > span { display: none !important; }
+            header > div:nth-child(2) div { gap: 3px !important; font-size: 11px !important; }
+            header > div:nth-child(2) div > div { padding: 1px 4px !important; }
+            #game { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto minmax(0, 1fr) auto; }
+            #table-area { display: contents !important; }
+            .seat { grid-row: 1; min-width: 0; justify-content: flex-start !important; gap: 2px !important; }
+            .seat.seat-w { grid-column: 1; } .seat.seat-n { grid-column: 2; } .seat.seat-e { grid-column: 3; }
+            .seat > [id^="player-box-"] { width: 100% !important; max-width: none !important; flex-direction: column !important; gap: 1px !important; }
+            .seat > [id^="player-box-"] > * { width: auto !important; justify-content: center; }
+            #board { grid-column: 1 / -1; grid-row: 2; min-width: 0; }
+            #player-area { grid-column: 1 / -1; grid-row: 3; min-width: 0; }
+            #board > div:nth-child(2) { flex-direction: row !important; gap: 4px !important; padding-bottom: 3px !important; }
+            #round-indicator { font-size: 10px !important; padding: 2px 6px !important; }
+            #message-banner { font-size: 11px !important; white-space: normal !important; line-height: 1.3; padding: 2px 8px !important; border-radius: 8px !important; min-width: 0; }
+            #piles { margin: 3px 0 !important; gap: 28px !important; }
+            #piles > div { gap: 1px !important; }
+            #piles > div > span { font-size: 10px !important; }
+            #player-box-0 { width: 100%; justify-content: center; gap: 5px !important; }
+            #player-area > div:first-child { gap: 4px !important; }
+            #player-area > div:first-child > div:last-child { width: 100%; flex-wrap: nowrap !important; gap: 4px !important; }
+            #player-area > div:first-child > div:last-child button { flex: 1 1 auto; padding: 6px 2px !important; font-size: 11px !important; }
+        }
+
+        /* 아주 좁은 화면: 상단 승수 4명 모두 표시 */
+        @media (max-width: 379px) {
+            header { padding-left: 3px !important; padding-right: 3px !important; }
+            header > div:nth-child(2) { padding: 1px !important; }
+            header > div:nth-child(2) div { gap: 1px !important; font-size: 9px !important; }
+            header > div:nth-child(2) div > div { padding: 1px 2px !important; }
+            header > div:last-child { gap: 3px !important; }
+            header button { padding: 2px 3px !important; font-size: 10px !important; }
+        }
+
+        /* 아주 낮은 세로 화면 */
+        @media (max-width: 499px) and (max-height: 600px) {
+            :root { --card-h: 64px; --deck-card-h: 44px; }
+            #piles > div > span { display: none; }
+            .seat > [id^="player-box-"] > div + span { padding-top: 0 !important; padding-bottom: 0 !important; }
+        }
+
+        /* 아주 낮은 가로 화면 */
+        @media (max-height: 460px) {
+            #hand-0 .playing-card > .rotate-180 { display: none; }
+            #hand-0 .playing-card > .pip-grid, #hand-0 .playing-card > .absolute { display: none; }
+            #hand-0 .playing-card > div:first-child { width: auto; align-self: flex-start; min-width: 45%; }
+            #hand-0 .playing-card > div:first-child span { font-size: calc(var(--card-h) * 0.28) !important; }
+        }
+
+        /* 높이가 낮은 화면 (휴대폰 가로, 작은 브라우저 창): 더미를 바닥 패 왼쪽에 배치 */
+        @media (max-height: 640px) and (min-width: 500px) {
+            :root {
+                --card-h: clamp(54px, 18dvh, 100px);
+                --deck-card-h: clamp(40px, 13dvh, 80px);
+                --meld-card-h: clamp(44px, 11dvh, 66px);
+            }
+            .seat-n > [id^="player-box-"] { padding: 1px 8px !important; }
+            #board { display: grid !important; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); column-gap: 5px; row-gap: 3px; }
+            #board > div:nth-child(2) { grid-column: 1 / -1; flex-direction: row !important; padding-bottom: 2px !important; gap: 4px !important; }
+            #round-indicator, #message-banner { font-size: 11px !important; padding-top: 1px !important; padding-bottom: 1px !important; }
+            #piles { grid-column: 1; grid-row: 2; flex-direction: column; justify-content: center; margin: 0 !important; gap: 4px !important; min-height: 0; }
+            #piles > div { gap: 0 !important; }
+            #piles > div > span { font-size: 9px !important; }
+            #meld-panel { grid-column: 2; grid-row: 2; }
+        }
+    </style>
+</head>
+<body class="text-white flex flex-col justify-between overflow-hidden">
+
+    <!-- 훌라 축하 전체 화면 오버레이 -->
+    <div id="hula-overlay">
+        <div class="hula-title">🎉 훌라! 🎉</div>
+        <div class="hula-subtitle">축하합니다! 완벽한 승리입니다!</div>
+    </div>
+
+    <!-- 헤더 -->
+    <header class="shrink-0 bg-black/45 backdrop-blur-md border-b border-white/15 px-3 py-2 md:px-6 flex items-center justify-between gap-2 z-30">
+        <div class="flex items-center gap-2.5 shrink-0">
+            <div class="bg-amber-500 text-slate-950 font-black px-2.5 py-1 rounded-lg text-sm md:text-lg tracking-wider shadow">
+                ♠ HULA 100
+            </div>
+            <div class="text-xs md:text-sm text-emerald-200 hidden xl:block font-medium">
+                0점 도달 종료 · <span class="text-amber-300 font-bold">최고 점수 1위만 승수 인정</span>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2 md:gap-3 bg-emerald-950/90 border border-emerald-500/40 px-3 py-1.5 rounded-xl shadow-inner overflow-x-auto">
+            <span class="text-xs md:text-sm font-black text-amber-400 shrink-0">🏆 우승</span>
+            <div class="flex items-center gap-2 md:gap-3.5 text-xs md:text-sm font-bold shrink-0">
+                <div class="flex items-center gap-1.5 bg-white/10 px-2 py-0.5 rounded-md">
+                    <span class="text-amber-300">나:</span>
+                    <span id="wins-0" class="text-white font-black">0승</span>
+                </div>
+                <div class="flex items-center gap-1.5 bg-white/5 px-2 py-0.5 rounded-md">
+                    <span class="text-sky-300">AI 1:</span>
+                    <span id="wins-1" class="text-white font-black">0승</span>
+                </div>
+                <div class="flex items-center gap-1.5 bg-white/5 px-2 py-0.5 rounded-md">
+                    <span class="text-purple-300">AI 2:</span>
+                    <span id="wins-2" class="text-white font-black">0승</span>
+                </div>
+                <div class="flex items-center gap-1.5 bg-white/5 px-2 py-0.5 rounded-md">
+                    <span class="text-rose-300">AI 3:</span>
+                    <span id="wins-3" class="text-white font-black">0승</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+            <div class="flex items-center bg-black/40 rounded-lg p-0.5 border border-white/15 text-xs md:text-sm">
+                <button onclick="setGameSpeed(900)" id="speed-slow" class="px-2 py-1 rounded-md transition text-gray-300 hover:text-white">느림</button>
+                <button onclick="setGameSpeed(500)" id="speed-normal" class="px-2 py-1 rounded-md transition bg-emerald-600 text-white font-bold">보통</button>
+                <button onclick="setGameSpeed(180)" id="speed-fast" class="px-2 py-1 rounded-md transition text-gray-300 hover:text-white">빠름</button>
+            </div>
+            <button onclick="toggleRulesModal(true)" class="bg-white/10 hover:bg-white/20 border border-white/20 px-3 py-1.5 rounded-lg text-xs md:text-sm font-bold transition flex items-center gap-1">
+                <span>📖</span> <span class="hidden sm:inline">규칙</span>
+            </button>
+        </div>
+    </header>
+
+    <main id="game" class="flex-1 min-h-0 flex flex-col justify-between px-2 py-1.5 md:px-4 md:py-2 max-w-[1440px] w-full mx-auto gap-1.5">
+        <!-- 상단 AI 2 -->
+        <div class="seat seat-n shrink-0 flex flex-col items-center justify-center">
+            <div id="player-box-2" class="bg-black/55 border border-white/25 rounded-xl px-3.5 py-1.5 flex items-center gap-3 transition-all shadow-lg">
+                <div class="flex items-center gap-1.5">
+                    <span class="w-2.5 h-2.5 rounded-full bg-purple-400"></span>
+                    <span class="font-black text-sm md:text-base">AI 2 (북)</span>
+                </div>
+                <span class="text-xs md:text-sm bg-white/10 px-2 py-0.5 rounded-md text-amber-200 font-bold">점수: <b id="score-2">100</b>점</span>
+                <span id="status-2" class="text-xs md:text-sm bg-purple-500/35 border border-purple-400/50 px-2.5 py-0.5 rounded-full text-purple-100 font-extrabold">미등록 · 7장</span>
+            </div>
+            <div id="hand-2" class="flex items-center justify-center -space-x-3 md:-space-x-3.5 mt-1" style="height: var(--ai-card-h);"></div>
+        </div>
+
+        <!-- 중단 영역 -->
+        <div id="table-area" class="flex-1 min-h-0 grid grid-cols-12 items-stretch gap-1.5 md:gap-3">
+            <!-- AI 1 -->
+            <div class="seat seat-w col-span-3 md:col-span-2 flex flex-col items-center justify-center gap-2 min-h-0">
+                <div id="player-box-1" class="shrink-0 bg-black/55 border border-white/25 rounded-xl p-2 md:p-2.5 flex flex-col items-center text-center transition-all w-full max-w-[154px] shadow-lg gap-1">
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span>
+                        <span class="font-black text-sm md:text-base">AI 1 (서)</span>
+                    </div>
+                    <span class="text-xs md:text-sm bg-white/10 px-2 py-0.5 rounded-md text-amber-200 font-bold w-full">점수: <b id="score-1">100</b>점</span>
+                    <span id="status-1" class="text-xs md:text-sm bg-sky-500/35 border border-sky-400/50 px-2 py-0.5 rounded-full text-sky-100 font-extrabold w-full">미등록 · 7장</span>
+                </div>
+                <div id="hand-1" class="flex-1 min-h-0 flex flex-col items-center justify-center -space-y-5 md:-space-y-6 overflow-hidden"></div>
+            </div>
+
+            <!-- 중앙 보드 -->
+            <div id="board" class="col-span-6 md:col-span-8 flex flex-col justify-between bg-black/30 border border-white/15 rounded-2xl p-2 md:p-3.5 min-h-0 shadow-2xl relative">
+                <div id="result-panel" class="hidden fixed inset-0 items-center justify-center p-3 z-40 pointer-events-none">
+                    <div class="pointer-events-auto max-w-2xl w-full max-h-[92vh] overflow-y-auto text-center bg-black/90 border-2 border-amber-400 rounded-2xl px-4 py-4 shadow-2xl">
+                        <span id="modal-badge" class="inline-block bg-amber-500 text-slate-950 text-xs font-black px-3 py-1 rounded-full mb-2">라운드 종료</span>
+                        <h2 id="modal-title" class="text-xl md:text-3xl font-black text-amber-300">라운드 결과</h2>
+                        <p id="modal-subtitle" class="text-xs md:text-sm text-gray-200 mt-2"></p>
+                        <div id="result-detail" class="mt-3 space-y-1.5 text-left"></div>
+                        <button id="modal-next-btn" onclick="handleNextRound()" class="mt-3 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black px-8 py-2.5 rounded-xl text-sm md:text-base shadow-lg transition">다음 라운드 시작</button>
+                    </div>
+                </div>
+                <div class="shrink-0 w-full flex flex-col sm:flex-row items-center justify-between gap-2 pb-2 border-b border-white/10">
+                    <span id="round-indicator" class="shrink-0 bg-emerald-800/90 border border-emerald-400/40 text-emerald-100 text-xs md:text-sm font-black px-3 py-1 rounded-full">세트 1 · 라운드 1</span>
+                    <div id="message-banner" class="text-xs md:text-sm lg:text-base font-extrabold text-amber-300 text-center bg-black/50 px-3.5 py-1 rounded-full border border-amber-400/35 flex-1 max-w-2xl truncate">게임을 준비하고 있습니다...</div>
+                </div>
+
+                <div id="piles" class="shrink-0 flex items-center justify-center gap-6 md:gap-12 my-1.5">
+                    <div class="flex flex-col items-center gap-1">
+                        <div id="deck-pile" onclick="handleDrawDeck()" class="playing-card table-pile card-back flex flex-col items-center justify-center relative group">
+                            <span class="bg-black/80 text-white text-sm md:text-base font-black px-2.5 py-0.5 rounded-full border border-white/40 shadow" id="deck-count">52</span>
+                        </div>
+                        <span class="text-xs md:text-sm font-extrabold text-emerald-200">카드 뽑기 (산)</span>
+                    </div>
+
+                    <div class="flex flex-col items-center gap-1">
+                        <div id="discard-pile" onclick="handleDrawDiscard()" style="width: var(--deck-card-w); height: var(--deck-card-h);" class="rounded-lg border-2 border-dashed border-white/30 flex items-center justify-center bg-black/25 relative">
+                            <span class="text-xs md:text-sm text-white/50 font-bold">비어있음</span>
+                        </div>
+                        <span class="text-xs md:text-sm font-extrabold text-amber-200">버린 패 가져오기</span>
+                    </div>
+                </div>
+
+                <div id="meld-panel" class="flex-1 min-h-0 min-w-0 w-full bg-emerald-950/60 border border-white/15 rounded-xl p-2.5 flex flex-col">
+                    <div class="shrink-0 flex items-center justify-between mb-1.5">
+                        <span class="text-xs md:text-sm font-extrabold text-emerald-300">바닥 등록 패<span class="meld-help"> (등록 후, 패 1장 선택하고 클릭하면 붙이기)</span></span>
+                        <span id="meld-count-label" class="text-xs md:text-sm text-white/80 font-bold">총 0개 조합</span>
+                    </div>
+                    <div id="table-melds" class="flex-1 min-h-0 flex flex-wrap gap-2 items-center justify-center overflow-y-auto p-1">
+                        <span class="text-xs md:text-sm text-white/45 italic">아직 등록된 카드가 없습니다.</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- AI 3 -->
+            <div class="seat seat-e col-span-3 md:col-span-2 flex flex-col items-center justify-center gap-2 min-h-0">
+                <div id="player-box-3" class="shrink-0 bg-black/55 border border-white/25 rounded-xl p-2 md:p-2.5 flex flex-col items-center text-center transition-all w-full max-w-[154px] shadow-lg gap-1">
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-2.5 h-2.5 rounded-full bg-rose-400"></span>
+                        <span class="font-black text-sm md:text-base">AI 3 (동)</span>
+                    </div>
+                    <span class="text-xs md:text-sm bg-white/10 px-2 py-0.5 rounded-md text-amber-200 font-bold w-full">점수: <b id="score-3">100</b>점</span>
+                    <span id="status-3" class="text-xs md:text-sm bg-rose-500/35 border border-rose-400/50 px-2 py-0.5 rounded-full text-rose-100 font-extrabold w-full">미등록 · 7장</span>
+                </div>
+                <div id="hand-3" class="flex-1 min-h-0 flex flex-col items-center justify-center -space-y-5 md:-space-y-6 overflow-hidden"></div>
+            </div>
+        </div>
+
+        <!-- 하단 플레이어 영역 -->
+        <div id="player-area" class="shrink-0 bg-black/55 backdrop-blur-md border border-white/20 rounded-2xl px-3 py-2 md:px-4 md:py-2.5 flex flex-col items-center gap-1.5 shadow-2xl">
+            <div class="w-full flex flex-wrap items-center justify-between gap-2">
+                <div id="player-box-0" class="flex items-center gap-2 md:gap-2.5 bg-emerald-950/90 border border-white/25 px-3 py-1.5 rounded-xl transition-all">
+                    <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+                    <span class="font-black text-sm md:text-base text-white">나</span>
+                    <span class="text-xs md:text-sm bg-white/10 px-2 py-0.5 rounded-md text-amber-300 font-extrabold">점수: <b id="score-0">100</b>점</span>
+                    <span class="text-xs md:text-sm bg-black/45 px-2 py-0.5 rounded-md text-sky-300 font-extrabold">손패 합: <b id="my-hand-points">0</b>점</span>
+                    <span id="status-0" class="text-xs md:text-sm bg-amber-500/35 border border-amber-400/50 px-2.5 py-0.5 rounded-full text-amber-100 font-extrabold">미등록 · 7장</span>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-center gap-2">
+                    <button id="btn-meld" onclick="handlePlayerMeld()" disabled class="bg-amber-500 hover:bg-amber-400 disabled:bg-gray-700 disabled:text-gray-400 disabled:cursor-not-allowed text-slate-950 font-black text-xs md:text-sm px-3.5 py-1.5 rounded-xl shadow transition">✨ 등록하기</button>
+                    <button id="btn-discard" onclick="handlePlayerDiscard()" disabled class="bg-sky-500 hover:bg-sky-400 disabled:bg-gray-700 disabled:text-gray-400 disabled:cursor-not-allowed text-slate-950 font-black text-xs md:text-sm px-3.5 py-1.5 rounded-xl shadow transition">🗑️ 카드 버리기</button>
+                    <button id="btn-stop" onclick="handlePlayerStop()" disabled class="bg-rose-600 hover:bg-rose-500 disabled:bg-gray-700 disabled:text-gray-400 disabled:cursor-not-allowed text-white font-black text-xs md:text-sm px-3.5 py-1.5 rounded-xl shadow transition">🛑 스톱 (10점↓)</button>
+                    <button onclick="clearSelection()" class="bg-white/10 hover:bg-white/20 text-white text-xs md:text-sm font-bold px-3 py-1.5 rounded-xl transition">해제</button>
+                </div>
+            </div>
+            <div class="mark-legend flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] font-bold text-white/80">
+                <span><span class="card-tag tag-meld">등록</span> 등록할 수 있는 조합</span>
+                <span><span class="card-tag tag-seven">7</span> 단독 등록 가능</span>
+                <span><span class="card-tag tag-layoff">붙이기</span> 바닥에 붙일 수 있음 (등록 후)</span>
+            </div>
+            <div id="hand-0" class="w-full flex items-center justify-center px-2 pt-2 pb-0.5" style="height: calc(var(--card-h) + 14px);"></div>
+        </div>
+    </main>
+
+    <!-- 규칙 모달 -->
+    <div id="rules-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+        <div class="bg-slate-900 border border-emerald-400/40 rounded-2xl max-w-xl w-full p-5 md:p-6 shadow-2xl text-white max-h-[85vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-white/10 pb-3 mb-4">
+                <h2 class="text-lg md:text-xl font-black text-amber-300">♠ 4인용 훌라(HULA) 규칙 안내</h2>
+                <button onclick="toggleRulesModal(false)" class="text-gray-400 hover:text-white text-xl font-bold px-2">&times;</button>
+            </div>
+            <div class="space-y-3 text-xs md:text-sm text-gray-200 leading-relaxed">
+                <div>
+                    <h3 class="font-bold text-emerald-300 mb-1">1. 승리 조건 및 100점 룰</h3>
+                    <ul class="list-disc pl-5 space-y-1">
+                        <li>각자 <b>7장</b>의 카드를 받고, <b>모두 100점</b>에서 시작합니다.</li>
+                        <li>라운드가 끝나면 패배자들은 손에 남은 카드의 점수만큼 <b>자기 점수를 잃고(차감)</b>, <b>승자는 그 점수 총합을 획득</b>합니다. (<b>A=1점, 2~10=숫자, J=11점, Q=12점, K=13점</b>)</li>
+                        <li><b>⚠️ 한 번도 등록하지 않은 플레이어는 남은 패 점수가 2배로 차감됩니다.</b></li>
+                        <li>누군가의 점수가 <b>0점 이하</b>가 되면 세트가 즉시 종료되며, <b>점수가 가장 높은 단독 1위</b>만 최종 승자(1승 추가)가 됩니다.</li>
+                    </ul>
+                </div>
+                <div>
+                    <h3 class="font-bold text-emerald-300 mb-1">2. 턴 진행 순서</h3>
+                    <ul class="list-disc pl-5 space-y-1">
+                        <li><b>뽑기 단계:</b> 가운데 카드 산(덱)에서 1장을 뽑거나, 직전에 버려진 카드 1장을 가져옵니다.</li>
+                        <li><b>등록 & 붙이기 (선택):</b> 손패에서 조합을 선택해 <b>등록하기</b>를 누르거나, <b>한 번이라도 등록한 뒤에는</b> 바닥 조합을 클릭해 연결되는 카드를 <b>붙이기</b> 할 수 있습니다.</li>
+                        <li><b>버리기 단계:</b> 손패에서 불필요한 카드 1장을 선택해 버리면 턴이 종료됩니다.</li>
+                    </ul>
+                </div>
+                <div>
+                    <h3 class="font-bold text-emerald-300 mb-1">3. 등록(Meld) 및 붙이기 규칙</h3>
+                    <ul class="list-disc pl-5 space-y-1">
+                        <li><b>트리플/포카드:</b> 무늬가 다른 같은 숫자 3장 또는 4장 (예: ♠5, ♥5, ♦5)</li>
+                        <li><b>스트레이트:</b> 같은 무늬의 연속된 숫자 3장 이상 (예: ♥4, ♥5, ♥6 / A-2-3 및 <b>K-A-2, Q-K-A 연결 가능</b>)</li>
+                        <li><b>행운의 7:</b> 숫자 <b>7</b>은 1장만 있어도 단독 등록이 가능하며, 등록된 7에는 같은 무늬의 <b>6</b>이나 <b>8</b>을 이어 붙일 수 있습니다.</li>
+                    </ul>
+                </div>
+                <div>
+                    <h3 class="font-bold text-emerald-300 mb-1">4. 스톱(Stop) & 훌라(Hula)</h3>
+                    <ul class="list-disc pl-5 space-y-1">
+                        <li><b>스톱 선언:</b> 내 턴에 손패 점수 합계가 <b>10점 이하</b>일 때 스톱을 선언할 수 있습니다. 선언자가 단독 최저점이면 승리하며, 상대들의 패 점수 총합을 획득합니다. 동점자나 더 낮은 점수가 있으면 <b>선언자가 지고, 상대 점수 총합의 2배</b>를 물어냅니다(독박)!</li>
+                        <li><b>훌라 승리:</b> 바닥에 한 번도 등록하지 않은 상태에서 손패를 한 번에 모두 털어내면 <b>훌라</b>로 승리하며, 상대들의 패 점수가 <b>2배</b>로 적용됩니다. (미등록자는 기본 2배 x 훌라 2배 = <b>최대 4배</b> 차감)</li>
+                    </ul>
+                </div>
+                <div>
+                    <h3 class="font-bold text-emerald-300 mb-1">5. 버린 패 가져오기 규칙</h3>
+                    <ul class="list-disc pl-5 space-y-1">
+                        <li>버린 패를 가져오려면 <b>그 카드로 새 조합을 등록할 수 있어야 합니다</b> (7은 단독 등록 가능).</li>
+                        <li>버린 패 1장을 가져와 <b>바닥에 붙이기만 하는 것은 불가능</b>합니다.</li>
+                        <li>가져온 카드는 <b>같은 턴에 가장 먼저 등록해야 하며</b>, 등록하기 전에는 붙이기·버리기·스톱을 할 수 없습니다.</li>
+                    </ul>
+                </div>
+            </div>
+            <button onclick="toggleRulesModal(false)" class="mt-5 w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-black py-2.5 rounded-xl text-sm transition">확인했습니다</button>
+        </div>
+    </div>
+
+    <script>
+        const SUITS = ['♠', '♥', '♦', '♣'];
+        const RANKS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
+        const PLAYER_NAMES = ['나 (플레이어)', 'AI 1 (서)', 'AI 2 (북)', 'AI 3 (동)'];
+        const START_SCORE = 100;
+        const UNMELD_MULTIPLIER = 2;
+        const HULA_MULTIPLIER = 2;
+        const STOP_FAIL_MULTIPLIER = 2;
+        const HAND_SIZE = 7;
+        const DEAL_ORDER = [1, 2, 3, 0]; // AI 1 → AI 2 → AI 3 → 나
+
+        let gameState = {
+            setNumber: 1,
+            roundNumber: 1,
+            wins: [0, 0, 0, 0],
+            scores: [START_SCORE, START_SCORE, START_SCORE, START_SCORE],
+            deck: [],
+            discardPile: [],
+            players: [],
+            tableMelds: [],
+            currentTurn: 0,
+            turnPhase: 'DRAW',
+            selectedCardIds: [],
+            aiDelay: 500,
+            isSetOver: false,
+            drawnFromDiscardId: null,
+            drawnCardUsed: false,
+            meldedBeforeTurn: false,
+            dealId: 0,
+            hiddenCard: null,
+            newCard: null,
+            takeNotes: [null, null, null, null]
+        };
+
+        let aiTimer = null;
+
+        function getRankLabel(rank) {
+            if (rank === 1) return 'A';
+            if (rank === 11) return 'J';
+            if (rank === 12) return 'Q';
+            if (rank === 13) return 'K';
+            return rank.toString();
+        }
+
+        function getCardPoints(rank) { return rank; }
+        function calculateHandPoints(hand) { return hand.reduce((sum, card) => sum + getCardPoints(card.rank), 0); }
+        function isRedSuit(suit) { return suit === '♥' || suit === '♦'; }
+
+        function sortHand(hand) {
+            const suitOrder = { '♠': 0, '♥': 1, '♦': 2, '♣': 3 };
+            return hand.sort((a, b) => {
+                if (a.rank !== b.rank) return a.rank - b.rank;
+                return suitOrder[a.suit] - suitOrder[b.suit];
+            });
+        }
+
+        function createDeck() {
+            const deck = [];
+            let idCounter = 1;
+            for (const suit of SUITS) {
+                for (const rank of RANKS) {
+                    deck.push({ id: `card_${idCounter++}`, suit, rank });
+                }
+            }
+            for (let i = deck.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [deck[i], deck[j]] = [deck[j], deck[i]];
+            }
+            return deck;
+        }
+
+        function setMessage(msg) { document.getElementById('message-banner').textContent = msg; }
+
+        function setGameSpeed(ms) {
+            gameState.aiDelay = ms;
+            ['slow', 'normal', 'fast'].forEach(k => {
+                const btn = document.getElementById(`speed-${k}`);
+                btn.className = 'px-2 py-1 rounded-md transition text-gray-300 hover:text-white';
+            });
+            const activeKey = ms === 900 ? 'slow' : (ms === 500 ? 'normal' : 'fast');
+            document.getElementById(`speed-${activeKey}`).className = 'px-2 py-1 rounded-md transition bg-emerald-600 text-white font-bold';
+        }
+
+        function toggleRulesModal(show) {
+            const modal = document.getElementById('rules-modal');
+            if (show) {
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            } else {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+        }
+
+        function getValidRunSequence(cards) {
+            if (cards.length < 3 || cards.length > 13) return null;
+            const firstSuit = cards[0].suit;
+            if (!cards.every(c => c.suit === firstSuit)) return null;
+            const ranks = cards.map(c => c.rank);
+            if (new Set(ranks).size !== cards.length) return null;
+
+            const sortedAsc = [...cards].sort((a, b) => a.rank - b.rank);
+            let isNormalRun = true;
+            for (let i = 1; i < sortedAsc.length; i++) {
+                if (sortedAsc[i].rank !== sortedAsc[i - 1].rank + 1) {
+                    isNormalRun = false;
+                    break;
+                }
+            }
+            if (isNormalRun) return sortedAsc;
+
+            const rankSet = new Set(ranks);
+            let startRank = null;
+            for (const r of ranks) {
+                const prev = r === 1 ? 13 : r - 1;
+                if (!rankSet.has(prev)) {
+                    startRank = r;
+                    break;
+                }
+            }
+
+            if (startRank !== null) {
+                const ordered = [];
+                let curr = startRank;
+                for (let i = 0; i < cards.length; i++) {
+                    const found = cards.find(c => c.rank === curr);
+                    if (!found) return null;
+                    ordered.push(found);
+                    curr = curr === 13 ? 1 : curr + 1;
+                }
+                return ordered;
+            }
+            return null;
+        }
+
+        function validateMeld(cards) {
+            if (!cards || cards.length === 0) return { valid: false };
+            if (cards.length === 1 && cards[0].rank === 7) {
+                return { valid: true, type: 'SEVEN', sortedCards: [...cards] };
+            }
+            if (cards.length >= 3 && cards.length <= 4) {
+                const firstRank = cards[0].rank;
+                const allSameRank = cards.every(c => c.rank === firstRank);
+                const uniqueSuits = new Set(cards.map(c => c.suit)).size === cards.length;
+                if (allSameRank && uniqueSuits) {
+                    return { valid: true, type: 'SET', sortedCards: [...cards] };
+                }
+            }
+            const runSeq = getValidRunSequence(cards);
+            if (runSeq) return { valid: true, type: 'RUN', sortedCards: runSeq };
+            return { valid: false };
+        }
+
+        function canLayOffCard(card, meld) {
+            if (meld.type === 'SET') {
+                if (meld.cards.length >= 4) return false;
+                const targetRank = meld.cards[0].rank;
+                const hasSuit = meld.cards.some(c => c.suit === card.suit);
+                return card.rank === targetRank && !hasSuit;
+            }
+            if (meld.type === 'SEVEN' || meld.type === 'RUN') {
+                const suit = meld.cards[0].suit;
+                if (card.suit !== suit) return false;
+                if (meld.cards.length >= 13) return false;
+                const firstRank = meld.cards[0].rank;
+                const lastRank = meld.cards[meld.cards.length - 1].rank;
+                const validPrevRank = firstRank === 1 ? 13 : firstRank - 1;
+                const validNextRank = lastRank === 13 ? 1 : lastRank + 1;
+                return card.rank === validPrevRank || card.rank === validNextRank;
+            }
+            return false;
+        }
+
+        function applyLayOff(card, meld) {
+            if (meld.type === 'SET') {
+                meld.cards.push(card);
+                return;
+            }
+            if (meld.type === 'SEVEN') {
+                meld.cards.push(card);
+                meld.type = 'RUN';
+                meld.cards.sort((a, b) => a.rank - b.rank);
+                return;
+            }
+            if (meld.type === 'RUN') {
+                const firstRank = meld.cards[0].rank;
+                const validPrevRank = firstRank === 1 ? 13 : firstRank - 1;
+                if (card.rank === validPrevRank) meld.cards.unshift(card);
+                else meld.cards.push(card);
+            }
+        }
+
+        // 손패에서 만들 수 있는 모든 등록 조합
+        function listMelds(hand) {
+            const melds = [];
+            for (let mask = 1; mask < (1 << hand.length); mask++) {
+                const cards = hand.filter((_, i) => mask & (1 << i));
+                if (validateMeld(cards).valid) melds.push(cards);
+            }
+            return melds;
+        }
+
+        // 버린 패는 "새 조합 등록"에 쓸 수 있을 때만 가져올 수 있음 (붙이기만을 위해서는 불가)
+        function findMeldWithCard(hand, card) {
+            const melds = listMelds([...hand, card]).filter(m => m.some(c => c.id === card.id));
+            melds.sort((a, b) => b.length - a.length);
+            return melds[0] || null;
+        }
+
+        function canUseDiscardCard(card) {
+            return findMeldWithCard(gameState.players[0].hand, card) !== null;
+        }
+
+        // 붙이기는 한 번이라도 등록한 플레이어만 가능
+        function canPlayerLayOff(player, card, meld) {
+            return player.hasMelded && canLayOffCard(card, meld);
+        }
+
+        function mustRegisterDrawnCard() {
+            return Boolean(gameState.drawnFromDiscardId) && !gameState.drawnCardUsed;
+        }
+
+        function startNewSet() {
+            gameState.scores = [START_SCORE, START_SCORE, START_SCORE, START_SCORE];
+            gameState.roundNumber = 1;
+            gameState.isSetOver = false;
+            startRound(0);
+        }
+
+        function startRound(startingPlayer = 0) {
+            clearTimeout(aiTimer);
+            document.querySelectorAll('.deal-card').forEach(el => el.remove());
+            gameState.dealId += 1;
+            gameState.deck = createDeck();
+            gameState.discardPile = [];
+            gameState.tableMelds = [];
+            gameState.selectedCardIds = [];
+            gameState.drawnFromDiscardId = null;
+            gameState.drawnCardUsed = false;
+            gameState.meldedBeforeTurn = false;
+            gameState.hiddenCard = null;
+            gameState.newCard = null;
+            gameState.takeNotes = [null, null, null, null];
+            clearRoundResult();
+
+            gameState.players = PLAYER_NAMES.map((name, idx) => ({
+                id: idx, name, isAI: idx !== 0, hand: [], hasMelded: false
+            }));
+
+            gameState.currentTurn = startingPlayer;
+            gameState.turnPhase = 'DEAL';
+
+            updateAllUI();
+            setMessage('🃏 카드를 나눠주는 중입니다...');
+            dealCards(gameState.dealId);
+        }
+
+        const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+        function dealDuration() {
+            if (gameState.aiDelay >= 900) return 300;
+            if (gameState.aiDelay >= 500) return 200;
+            return 100;
+        }
+
+        // 출발 위치(카드 산/버린 패)에서 목표 위치까지 카드 1장을 날려 보냄. faceCard가 있으면 앞면으로 이동
+        async function flyCard(targetEl, duration, sourceId = 'deck-pile', faceCard = null) {
+            const from = document.getElementById(sourceId).getBoundingClientRect();
+            let to = targetEl.getBoundingClientRect();
+            // 작은 화면에서는 AI 손패가 숨겨지므로 해당 AI의 자리 칸으로 보냄
+            if (!to.width) {
+                const seatId = targetEl.closest('[id^="hand-"]').id.replace('hand-', 'player-box-');
+                const seat = document.getElementById(seatId).getBoundingClientRect();
+                const height = Math.min(seat.height * 0.8, 48);
+                const width = height * 0.695;
+                to = { left: seat.left + (seat.width - width) / 2, top: seat.top + (seat.height - height) / 2, width, height };
+            }
+            const card = faceCard ? createCardElement(faceCard, false, 'table') : document.createElement('div');
+            card.classList.add('deal-card');
+            if (!faceCard) card.classList.add('card-back');
+            document.body.appendChild(card);
+            const box = r => ({ left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+            card.animate([box(from), box(to)], { duration, easing: 'cubic-bezier(0.25, 0.8, 0.35, 1)', fill: 'forwards' });
+            await wait(duration);
+            card.remove();
+        }
+
+        function moveDuration() {
+            if (gameState.aiDelay >= 900) return 750;
+            if (gameState.aiDelay >= 500) return 520;
+            return 300;
+        }
+
+        // 이미 손패에 넣은 카드를 숨겨 두고, 날아온 뒤에 보여 줌. 라운드가 바뀌면 false
+        async function animateReceive(pid, card, sourceId, faceUp) {
+            const dealId = gameState.dealId;
+            gameState.turnPhase = 'MOVE';
+            gameState.hiddenCard = { pid, id: card.id };
+            updateAllUI();
+            const handEl = document.getElementById(`hand-${pid}`);
+            const target = pid === 0 ? handEl.querySelector(`[data-id="${card.id}"]`) : handEl.lastElementChild;
+            await flyCard(target, moveDuration(), sourceId, faceUp ? card : null);
+            if (dealId !== gameState.dealId) return false;
+            gameState.hiddenCard = null;
+            gameState.turnPhase = 'ACTION';
+            updateAllUI();
+            return true;
+        }
+
+        async function dealCards(dealId) {
+            await wait(250);
+            for (let n = 0; n < HAND_SIZE; n++) {
+                for (const pid of DEAL_ORDER) {
+                    if (dealId !== gameState.dealId) return;
+                    const player = gameState.players[pid];
+                    const card = gameState.deck.pop();
+                    const slot = document.getElementById(`hand-${pid}`).children[player.hand.length];
+                    await flyCard(slot, dealDuration());
+                    if (dealId !== gameState.dealId) return;
+                    player.hand.push(card);
+                    updateAllUI();
+                }
+            }
+
+            // 마지막으로 첫 번째 버린 패를 한 장 펼침
+            const firstDiscard = gameState.deck.pop();
+            await flyCard(document.getElementById('discard-pile'), dealDuration());
+            if (dealId !== gameState.dealId) return;
+            gameState.discardPile.push(firstDiscard);
+            gameState.players.forEach(p => sortHand(p.hand));
+            gameState.turnPhase = 'DRAW';
+            updateAllUI();
+            announceTurn();
+        }
+
+        function announceTurn() {
+            const p = gameState.players[gameState.currentTurn];
+            if (gameState.turnPhase === 'DRAW') {
+                gameState.meldedBeforeTurn = p.hasMelded;
+                gameState.takeNotes[p.id] = null;
+                updateAllUI();
+            }
+            if (gameState.currentTurn === 0) {
+                if (gameState.turnPhase === 'DRAW') setMessage('당신의 턴입니다! 카드 산(덱)에서 뽑거나 버린 패를 가져오세요.');
+                else setMessage('카드를 등록/붙이기 하거나, 버릴 카드 1장을 선택해 버리세요.');
+            } else {
+                setMessage(`${p.name}의 턴입니다. 생각 중...`);
+                scheduleAITurn();
+            }
+        }
+
+        function toggleSelectCard(cardId) {
+            if (['END', 'DEAL', 'MOVE'].includes(gameState.turnPhase)) return;
+            const idx = gameState.selectedCardIds.indexOf(cardId);
+            if (idx > -1) gameState.selectedCardIds.splice(idx, 1);
+            else gameState.selectedCardIds.push(cardId);
+            updateAllUI();
+        }
+
+        function clearSelection() {
+            gameState.selectedCardIds = [];
+            updateAllUI();
+        }
+
+        async function handleDrawDeck() {
+            if (gameState.currentTurn !== 0 || gameState.turnPhase !== 'DRAW') return;
+            const card = drawCardFromDeck(0);
+            if (!card) return;
+            gameState.drawnFromDiscardId = null;
+            gameState.drawnCardUsed = false;
+            gameState.selectedCardIds = [];
+            gameState.newCard = { id: card.id, label: '뽑음' };
+            if (!await animateReceive(0, card, 'deck-pile', false)) return;
+            announceTurn();
+        }
+
+        async function handleDrawDiscard() {
+            if (gameState.currentTurn !== 0 || gameState.turnPhase !== 'DRAW') return;
+            if (gameState.discardPile.length === 0) return;
+            const card = gameState.discardPile[gameState.discardPile.length - 1];
+            if (!canUseDiscardCard(card)) {
+                setMessage('⚠️ 이 카드로는 새 조합을 등록할 수 없어 가져올 수 없습니다. (붙이기만을 위해 가져오기는 불가)');
+                return;
+            }
+            gameState.discardPile.pop();
+            gameState.players[0].hand.push(card);
+            sortHand(gameState.players[0].hand);
+            gameState.drawnFromDiscardId = card.id;
+            gameState.drawnCardUsed = false;
+            gameState.selectedCardIds = [];
+            gameState.newCard = { id: card.id, label: '가져옴' };
+            gameState.takeNotes[0] = card;
+            setMessage(`버린 패에서 [${card.suit}${getRankLabel(card.rank)}] 카드를 가져왔습니다. 이 카드가 포함된 조합을 먼저 등록해야 합니다.`);
+            await animateReceive(0, card, 'discard-pile', true);
+        }
+
+        function handlePlayerMeld() {
+            if (gameState.currentTurn !== 0 || gameState.turnPhase !== 'ACTION') return;
+            const player = gameState.players[0];
+            const selectedCards = player.hand.filter(c => gameState.selectedCardIds.includes(c.id));
+            const validation = validateMeld(selectedCards);
+            if (!validation.valid) {
+                setMessage('⚠️ 유효한 조합이 아닙니다! (같은 숫자 3~4장, 같은 무늬 연속 3장+, 또는 숫자 7)');
+                return;
+            }
+
+            if (mustRegisterDrawnCard()) {
+                if (!validation.sortedCards.some(c => c.id === gameState.drawnFromDiscardId)) {
+                    setMessage('⚠️ 버린 패에서 가져온 카드가 포함된 조합을 먼저 등록해 주세요.');
+                    return;
+                }
+                gameState.drawnCardUsed = true;
+            }
+
+            player.hand = player.hand.filter(c => !gameState.selectedCardIds.includes(c.id));
+            player.hasMelded = true;
+            gameState.selectedCardIds = [];
+
+            gameState.tableMelds.push({
+                id: `meld_${Date.now()}_${Math.random()}`,
+                ownerId: 0, type: validation.type, cards: validation.sortedCards
+            });
+
+            setMessage('✨ 카드를 성공적으로 등록했습니다!');
+            updateAllUI();
+
+            if (player.hand.length === 0) {
+                const isHula = !gameState.meldedBeforeTurn;
+                finishRound(
+                    0,
+                    isHula,
+                    isHula
+                        ? '🎉 한 번도 등록하지 않고 한 번에 모든 패를 털어낸 [훌라] 승리! (점수 2배)'
+                        : '모든 카드를 등록하여 승리했습니다!'
+                );
+            }
+        }
+
+        function handleTableMeldClick(meldId) {
+            if (gameState.currentTurn !== 0 || gameState.turnPhase !== 'ACTION') return;
+            const player = gameState.players[0];
+            if (mustRegisterDrawnCard()) {
+                setMessage('⚠️ 버린 패에서 가져온 카드는 붙이기에 쓸 수 없습니다. 먼저 그 카드로 조합을 등록하세요.');
+                return;
+            }
+            if (!player.hasMelded) {
+                setMessage('⚠️ 먼저 조합(또는 7)을 등록해야 붙이기를 할 수 있습니다.');
+                return;
+            }
+            if (gameState.selectedCardIds.length !== 1) {
+                setMessage('⚠️ 바닥 패에 붙이려면 내 손패에서 카드 1장만 먼저 선택하세요.');
+                return;
+            }
+            const cardId = gameState.selectedCardIds[0];
+            const cardIdx = player.hand.findIndex(c => c.id === cardId);
+            if (cardIdx === -1) return;
+            const card = player.hand[cardIdx];
+            const meld = gameState.tableMelds.find(m => m.id === meldId);
+            if (!meld) return;
+            if (!canLayOffCard(card, meld)) {
+                setMessage(`⚠️ [${card.suit}${getRankLabel(card.rank)}] 카드는 해당 조합에 붙일 수 없습니다.`);
+                return;
+            }
+            player.hand.splice(cardIdx, 1);
+            gameState.selectedCardIds = [];
+            applyLayOff(card, meld);
+
+            setMessage(`🔗 [${card.suit}${getRankLabel(card.rank)}] 카드를 바닥 패에 붙였습니다!`);
+            updateAllUI();
+
+            if (player.hand.length === 0) {
+                const isHula = !gameState.meldedBeforeTurn;
+                finishRound(
+                    0,
+                    isHula,
+                    isHula
+                        ? '🎉 한 번도 등록하지 않고 한 번에 모든 패를 털어낸 [훌라] 승리! (점수 2배)'
+                        : '마지막 카드를 바닥에 붙여 승리했습니다!'
+                );
+            }
+        }
+
+        function handlePlayerDiscard() {
+            if (gameState.currentTurn !== 0 || gameState.turnPhase !== 'ACTION') return;
+            const player = gameState.players[0];
+            if (gameState.drawnFromDiscardId && !gameState.drawnCardUsed) {
+                setMessage('⚠️ 버린 패에서 가져온 카드는 반드시 이번 턴에 등록해야 합니다!');
+                return;
+            }
+            if (gameState.selectedCardIds.length !== 1) {
+                setMessage('⚠️ 버릴 카드 1장을 선택해 주세요.');
+                return;
+            }
+            const cardId = gameState.selectedCardIds[0];
+            const cardIdx = player.hand.findIndex(c => c.id === cardId);
+            if (cardIdx === -1) return;
+
+            const discardedCard = player.hand.splice(cardIdx, 1)[0];
+            gameState.discardPile.push(discardedCard);
+            gameState.selectedCardIds = [];
+            gameState.drawnFromDiscardId = null;
+            gameState.drawnCardUsed = false;
+            gameState.newCard = null;
+
+            updateAllUI();
+
+            if (player.hand.length === 0) {
+                const isHula = !gameState.meldedBeforeTurn && player.hasMelded;
+                finishRound(
+                    0,
+                    isHula,
+                    isHula
+                        ? '🎉 한 번도 등록하지 않고 한 번에 털어낸 [훌라] 승리! (점수 2배)'
+                        : '모든 카드를 털어내어 승리했습니다!'
+                );
+                return;
+            }
+            nextTurn();
+        }
+
+        function handlePlayerStop() {
+            if (gameState.currentTurn !== 0 || gameState.turnPhase !== 'ACTION') return;
+            if (mustRegisterDrawnCard()) {
+                setMessage('⚠️ 버린 패에서 가져온 카드를 먼저 등록해야 스톱할 수 있습니다.');
+                return;
+            }
+            const myPoints = calculateHandPoints(gameState.players[0].hand);
+            if (myPoints > 10) {
+                setMessage('⚠️ 손패 점수 합계가 10점 이하일 때만 스톱을 선언할 수 있습니다.');
+                return;
+            }
+            evaluateStopDeclaration(0);
+        }
+
+        function drawCardFromDeck(playerId) {
+            if (gameState.deck.length === 0) {
+                if (gameState.discardPile.length <= 1) {
+                    let minScore = Infinity;
+                    let winner = 0;
+                    gameState.players.forEach(p => {
+                        const pts = calculateHandPoints(p.hand);
+                        if (pts < minScore) { minScore = pts; winner = p.id; }
+                    });
+                    finishRound(winner, false, '카드가 모두 소진되어 최저점 플레이어가 승리했습니다!');
+                    return null;
+                }
+                const topDiscard = gameState.discardPile.pop();
+                const rest = gameState.discardPile.splice(0, gameState.discardPile.length);
+                for (let i = rest.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [rest[i], rest[j]] = [rest[j], rest[i]];
+                }
+                gameState.deck = rest;
+                gameState.discardPile = [topDiscard];
+                setMessage('🔄 카드 산이 비어 버린 패를 다시 섞었습니다!');
+            }
+            const card = gameState.deck.pop();
+            gameState.players[playerId].hand.push(card);
+            sortHand(gameState.players[playerId].hand);
+            return card;
+        }
+
+        function nextTurn() {
+            if (gameState.turnPhase === 'END') return;
+            gameState.currentTurn = (gameState.currentTurn + 1) % 4;
+            gameState.turnPhase = 'DRAW';
+            gameState.drawnFromDiscardId = null;
+            gameState.drawnCardUsed = false;
+            updateAllUI();
+            announceTurn();
+        }
+
+        function transferScores(winnerId, losers, isHula) {
+            const roundAddedScores = [0, 0, 0, 0];
+            let winnerGain = 0;
+            losers.forEach(l => {
+                const player = gameState.players[l];
+                const unmeldMul = player.hasMelded ? 1 : UNMELD_MULTIPLIER;
+                const hulaMul = isHula ? HULA_MULTIPLIER : 1;
+                const pts = calculateHandPoints(player.hand) * unmeldMul * hulaMul;
+                roundAddedScores[l] = -pts;
+                gameState.scores[l] -= pts;
+                winnerGain += pts;
+            });
+            roundAddedScores[winnerId] = winnerGain;
+            gameState.scores[winnerId] += winnerGain;
+            return roundAddedScores;
+        }
+
+        function evaluateStopDeclaration(declarerId) {
+            gameState.turnPhase = 'END';
+            clearTimeout(aiTimer);
+
+            const handTotals = gameState.players.map(p => calculateHandPoints(p.hand));
+            const declarerPoints = handTotals[declarerId];
+            let isDokbak = false;
+            let winnerId = -1;
+            let minOpponentPoints = Infinity;
+
+            for (let i = 0; i < 4; i++) {
+                if (i === declarerId) continue;
+                if (handTotals[i] <= declarerPoints) {
+                    isDokbak = true;
+                    if (handTotals[i] < minOpponentPoints) {
+                        minOpponentPoints = handTotals[i];
+                        winnerId = i;
+                    }
+                }
+            }
+
+            const roundAddedScores = [0, 0, 0, 0];
+            let title = '';
+            let subtitle = '';
+
+            if (!isDokbak) {
+                let winnerGain = 0;
+                for (let i = 0; i < 4; i++) {
+                    if (i !== declarerId) {
+                        const unmeldMul = gameState.players[i].hasMelded ? 1 : UNMELD_MULTIPLIER;
+                        const pts = handTotals[i] * unmeldMul;
+                        roundAddedScores[i] = -pts;
+                        gameState.scores[i] -= pts;
+                        winnerGain += pts;
+                    }
+                }
+                roundAddedScores[declarerId] = winnerGain;
+                gameState.scores[declarerId] += winnerGain;
+                title = `🛑 ${PLAYER_NAMES[declarerId]} 스톱 성공!`;
+                subtitle = `단독 최저점(${declarerPoints}점)으로 스톱에 성공하여 다른 플레이어들의 패 점수(${winnerGain}점)를 획득했습니다.`;
+            } else {
+                // 스톱 실패: 상대들의 패 점수(미등록 2배 포함) 합계를 구한 뒤 2배를 물어냄
+                let basePenalty = 0;
+                for (let i = 0; i < 4; i++) {
+                    if (i === declarerId) continue;
+                    const unmeldMul = gameState.players[i].hasMelded ? 1 : UNMELD_MULTIPLIER;
+                    basePenalty += handTotals[i] * unmeldMul;
+                }
+                const penalty = basePenalty * STOP_FAIL_MULTIPLIER;
+
+                roundAddedScores[declarerId] = -penalty;
+                gameState.scores[declarerId] -= penalty;
+                roundAddedScores[winnerId] = penalty;
+                gameState.scores[winnerId] += penalty;
+
+                title = `💥 ${PLAYER_NAMES[declarerId]} 스톱 실패 (독박)!`;
+                subtitle = `${declarerPoints}점으로 스톱했지만 ${PLAYER_NAMES[winnerId]}의 점수(${minOpponentPoints}점)가 같거나 더 낮습니다. ${PLAYER_NAMES[declarerId]}이(가) ${basePenalty}점 × ${STOP_FAIL_MULTIPLIER}배 = ${penalty}점을 ${PLAYER_NAMES[winnerId]}에게 물어냅니다.`;
+            }
+            showRoundResult(title, subtitle, roundAddedScores, isDokbak ? winnerId : declarerId, false, isDokbak ? declarerId : null);
+        }
+
+        function finishRound(winnerId, isHula, customSubtitle) {
+            gameState.turnPhase = 'END';
+            clearTimeout(aiTimer);
+
+            const losers = [0, 1, 2, 3].filter(i => i !== winnerId);
+            const roundAddedScores = transferScores(winnerId, losers, isHula);
+
+            const title = isHula
+                ? `👑 ${PLAYER_NAMES[winnerId]} 훌라(HULA) 대승!`
+                : `🎉 ${PLAYER_NAMES[winnerId]} 라운드 승리!`;
+
+            if (isHula && winnerId === 0) {
+                const overlay = document.getElementById('hula-overlay');
+                overlay.classList.add('show');
+                setTimeout(() => {
+                    overlay.classList.remove('show');
+                    showRoundResult(title, customSubtitle, roundAddedScores, winnerId, isHula);
+                }, 2200);
+            } else {
+                showRoundResult(title, customSubtitle, roundAddedScores, winnerId, isHula);
+            }
+        }
+
+        function clearRoundResult() {
+            const panel = document.getElementById('result-panel');
+            panel.classList.add('hidden');
+            panel.classList.remove('flex');
+            document.querySelectorAll('.seat-result').forEach(el => el.remove());
+            document.querySelectorAll('.winner-seat').forEach(el => el.classList.remove('winner-seat'));
+        }
+
+        const cardChip = c => `<span class="px-1 rounded bg-white text-xs font-black ${isRedSuit(c.suit) ? 'text-red-600' : 'text-slate-900'}">${c.suit}${getRankLabel(c.rank)}</span>`;
+        const signed = n => n > 0 ? `+${n}점` : `${n}점`;
+
+        // 누가 누구에게 얼마를 주고받았는지 상세 내역
+        function buildResultDetail(roundAddedScores, winnerId, isHula, dokbakId) {
+            const shortName = id => id === 0 ? '나' : `AI ${id}`;
+
+            // 한 사람의 패 점수 계산식 (미등록 / 훌라 배수 포함)
+            const formula = p => {
+                const base = calculateHandPoints(p.hand);
+                let total = base;
+                let text = `패 ${base}점`;
+                if (!p.hasMelded) { total *= UNMELD_MULTIPLIER; text += ` × 미등록 ${UNMELD_MULTIPLIER}배`; }
+                if (isHula) { total *= HULA_MULTIPLIER; text += ` × 훌라 ${HULA_MULTIPLIER}배`; }
+                return { total, text: total === base ? text : `${text} = ${total}점` };
+            };
+
+            const order = [0, 1, 2, 3].sort((a, b) =>
+                (b === winnerId) - (a === winnerId) || roundAddedScores[b] - roundAddedScores[a]);
+
+            const rows = order.map(id => {
+                const p = gameState.players[id];
+                const delta = roundAddedScores[id];
+                const after = gameState.scores[id];
+                let note;
+
+                if (dokbakId !== null) {
+                    const basePenalty = gameState.players
+                        .filter(o => o.id !== dokbakId)
+                        .reduce((sum, o) => sum + formula(o).total, 0);
+                    if (id === dokbakId) {
+                        note = `스톱 실패 → ${shortName(winnerId)}에게 ${basePenalty}점 × ${STOP_FAIL_MULTIPLIER}배 = ${-delta}점 지급`;
+                    } else {
+                        note = `${formula(p).text} (합산에 포함)`;
+                        note += id === winnerId ? ` · ${shortName(dokbakId)}에게서 ${delta}점 받음` : ' · 주고받는 점수 없음';
+                    }
+                } else if (id === winnerId) {
+                    const parts = order.filter(o => o !== id)
+                        .map(o => `${shortName(o)} ${-roundAddedScores[o]}점`);
+                    note = `받은 점수: ${parts.join(' + ')} = ${delta}점`;
+                } else {
+                    note = `${formula(p).text} → ${shortName(winnerId)}에게 지급`;
+                }
+
+                const label = delta > 0 ? '딴 점수' : delta < 0 ? '잃은 점수' : '변동 없음';
+                const color = delta > 0 ? 'text-emerald-300' : delta < 0 ? 'text-rose-300' : 'text-gray-300';
+                const cards = p.hand.length ? p.hand.map(cardChip).join('') : '<span class="text-xs text-emerald-300">없음</span>';
+
+                return `
+                    <div class="result-row rounded-lg border px-3 py-1.5 ${id === winnerId ? 'border-amber-400/70 bg-amber-500/15' : 'border-white/15 bg-white/5'}">
+                        <div class="flex flex-wrap items-center justify-between gap-x-3">
+                            <span class="font-black text-sm">${id === winnerId ? '🏆 ' : ''}${p.name}</span>
+                            <span class="flex items-center gap-3">
+                                <span class="font-black text-sm md:text-base ${color}">${label} ${signed(delta)}</span>
+                                <span class="text-xs text-gray-300">${after - delta}점 → <b class="text-amber-300 text-sm">${after}점</b></span>
+                            </span>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-1 mt-1">
+                            <span class="text-[11px] text-gray-400">남은 패</span>${cards}
+                        </div>
+                        <div class="text-xs text-gray-200 mt-0.5">${note}</div>
+                    </div>`;
+            });
+
+            document.getElementById('result-detail').innerHTML = rows.join('');
+        }
+
+        function showRoundResult(title, subtitle, roundAddedScores, winnerId, isHula = false, dokbakId = null) {
+            gameState.hiddenCard = null;
+            gameState.newCard = null;
+            gameState.selectedCardIds = [];
+            updateAllUI();
+            clearRoundResult();
+
+            const isSetFinished = Math.min(...gameState.scores) <= 0;
+            gameState.isSetOver = isSetFinished;
+
+            const badgeEl = document.getElementById('modal-badge');
+            const titleEl = document.getElementById('modal-title');
+            const subEl = document.getElementById('modal-subtitle');
+            const nextBtn = document.getElementById('modal-next-btn');
+            let seatWinnerId = winnerId;
+
+            if (isSetFinished) {
+                const highestScore = Math.max(...gameState.scores);
+                const championId = gameState.scores[winnerId] === highestScore ? winnerId : gameState.scores.indexOf(highestScore);
+                seatWinnerId = championId;
+                gameState.wins[championId] += 1;
+                updateWinsHeader();
+                badgeEl.textContent = `🏆 세트 ${gameState.setNumber} 최종 종료 (0점 이하 도달)`;
+                badgeEl.className = 'inline-block bg-rose-500 text-white text-xs font-black px-3 py-1 rounded-full mb-2';
+                titleEl.textContent = `최종 1위 우승자: ${PLAYER_NAMES[championId]}!`;
+                subEl.textContent = `${subtitle} (최고 점수 ${highestScore}점으로 단독 1승을 획득했습니다!)`;
+                nextBtn.textContent = `새로운 세트 시작 (세트 ${gameState.setNumber + 1})`;
+            } else {
+                badgeEl.textContent = `세트 ${gameState.setNumber} · 라운드 ${gameState.roundNumber} 종료`;
+                badgeEl.className = 'inline-block bg-amber-500 text-slate-950 text-xs font-black px-3 py-1 rounded-full mb-2';
+                titleEl.textContent = title;
+                subEl.textContent = subtitle;
+                nextBtn.textContent = `다음 라운드 시작 (라운드 ${gameState.roundNumber + 1})`;
+            }
+            setMessage(titleEl.textContent);
+            // 세트 종료 시에도 점수 정산은 이번 라운드 승자 기준
+            buildResultDetail(roundAddedScores, winnerId, isHula, dokbakId);
+
+            // 각 자리에 점수 변화 표시
+            gameState.players.forEach(p => {
+                const box = document.getElementById(`player-box-${p.id}`);
+                const delta = roundAddedScores[p.id];
+                const tags = [];
+                if (p.id === seatWinnerId) tags.push(isSetFinished ? '🏆 우승' : '🏆 승리');
+                if (p.id === dokbakId) tags.push('독박 2배');
+                if (isHula && p.id === winnerId) tags.push('훌라 2배');
+                if (dokbakId === null && delta < 0 && !p.hasMelded) tags.push('미등록 2배');
+                tags.push(delta > 0 ? `+${delta}점` : `${delta}점`);
+
+                const result = document.createElement('div');
+                result.className = `seat-result ${delta > 0 ? 'text-emerald-300' : delta < 0 ? 'text-rose-300' : 'text-gray-300'}`;
+                result.textContent = tags.join(' · ');
+                if (p.id === 1 || p.id === 3) {
+                    result.style.whiteSpace = 'normal';
+                }
+                box.appendChild(result);
+                if (p.id === seatWinnerId) box.classList.add('winner-seat');
+            });
+
+            const panel = document.getElementById('result-panel');
+            panel.classList.remove('hidden');
+            panel.classList.add('flex');
+        }
+
+        function handleNextRound() {
+            clearRoundResult();
+            if (gameState.isSetOver) {
+                gameState.setNumber += 1;
+                startNewSet();
+            } else {
+                gameState.roundNumber += 1;
+                const nextStarter = gameState.roundNumber % 4;
+                startRound(nextStarter);
+            }
+        }
+
+        function scheduleAITurn() {
+            clearTimeout(aiTimer);
+            aiTimer = setTimeout(() => {
+                executeAITurn(gameState.currentTurn);
+            }, gameState.aiDelay);
+        }
+
+        async function executeAITurn(aiId) {
+            if (gameState.turnPhase !== 'DRAW' || gameState.currentTurn !== aiId) return;
+            const ai = gameState.players[aiId];
+
+            let tookDiscard = false;
+            let takenMeld = null;
+            let takenId = null;
+            if (gameState.discardPile.length > 0) {
+                const topDiscard = gameState.discardPile[gameState.discardPile.length - 1];
+                takenMeld = findMeldWithCard(ai.hand, topDiscard);
+
+                if (takenMeld) {
+                    takenId = topDiscard.id;
+                    gameState.discardPile.pop();
+                    ai.hand.push(topDiscard);
+                    sortHand(ai.hand);
+                    tookDiscard = true;
+                    gameState.takeNotes[aiId] = topDiscard;
+                    setMessage(`${ai.name}이(가) 버린 패 [${topDiscard.suit}${getRankLabel(topDiscard.rank)}]를 가져갔습니다.`);
+                    if (!await animateReceive(aiId, topDiscard, 'discard-pile', false)) return;
+                }
+            }
+
+            if (!tookDiscard) {
+                const drawn = drawCardFromDeck(aiId);
+                if (!drawn) return;
+                setMessage(`${ai.name}이(가) 카드 산에서 1장을 뽑았습니다.`);
+                if (!await animateReceive(aiId, drawn, 'deck-pile', false)) return;
+            }
+
+            aiTimer = setTimeout(() => {
+                if (gameState.turnPhase === 'END') return;
+
+                if (!ai.hasMelded && ai.hand.length === 8) {
+                    for (let dropIdx = 0; dropIdx < ai.hand.length; dropIdx++) {
+                        if (ai.hand[dropIdx].id === takenId) continue;
+                        const remaining7 = ai.hand.filter((_, i) => i !== dropIdx);
+                        const melds = partitionAllCards(remaining7);
+                        if (melds) {
+                            melds.forEach(mCards => addTableMeld(aiId, mCards));
+                            const discardCard = ai.hand[dropIdx];
+                            ai.hand = [];
+                            ai.hasMelded = true;
+                            gameState.discardPile.push(discardCard);
+                            finishRound(aiId, true, `${ai.name}이(가) 손패를 한 번에 모두 털어내어 [훌라] 승리했습니다!`);
+                            return;
+                        }
+                    }
+                }
+
+                const wasMeldedBeforeAI = ai.hasMelded;
+                let meldedThisTurn = false;
+
+                // 버린 패를 가져왔다면 그 카드가 들어간 조합부터 등록
+                if (takenMeld) {
+                    const usedIds = new Set(takenMeld.map(c => c.id));
+                    ai.hand = ai.hand.filter(c => !usedIds.has(c.id));
+                    addTableMeld(aiId, takenMeld);
+                    ai.hasMelded = true;
+                    meldedThisTurn = true;
+                    setMessage(`${ai.name}이(가) 가져간 카드로 등록했습니다!`);
+                }
+
+                let meldsFound = findBestMelds(ai.hand);
+                while (meldsFound.length > 0) {
+                    const meldCards = meldsFound[0];
+                    const validation = validateMeld(meldCards);
+                    if (validation.valid) {
+                        const idsToRemove = new Set(meldCards.map(c => c.id));
+                        ai.hand = ai.hand.filter(c => !idsToRemove.has(c.id));
+                        ai.hasMelded = true;
+                        meldedThisTurn = true;
+                        gameState.tableMelds.push({
+                            id: `meld_${Date.now()}_${Math.random()}`,
+                            ownerId: aiId, type: validation.type, cards: validation.sortedCards
+                        });
+                        setMessage(`${ai.name}이(가) 카드를 바닥에 등록했습니다!`);
+                    }
+                    meldsFound = findBestMelds(ai.hand);
+                }
+
+                let laidOff = true;
+                while (laidOff && ai.hand.length > 0) {
+                    laidOff = false;
+                    for (let i = 0; i < ai.hand.length; i++) {
+                        const card = ai.hand[i];
+                        const targetMeld = gameState.tableMelds.find(m => canPlayerLayOff(ai, card, m));
+                        if (targetMeld) {
+                            ai.hand.splice(i, 1);
+                            meldedThisTurn = true;
+                            applyLayOff(card, targetMeld);
+                            setMessage(`${ai.name}이(가) [${card.suit}${getRankLabel(card.rank)}] 카드를 붙였습니다!`);
+                            laidOff = true;
+                            break;
+                        }
+                    }
+                }
+
+                updateAllUI();
+
+                if (ai.hand.length === 0) {
+                    const isHula = !wasMeldedBeforeAI && meldedThisTurn;
+                    finishRound(aiId, isHula, isHula ? `${ai.name}이(가) 한 번에 모든 패를 털어내어 [훌라] 승리했습니다!` : `${ai.name}이(가) 모든 손패를 소진하여 승리했습니다!`);
+                    return;
+                }
+
+                const currentPoints = calculateHandPoints(ai.hand);
+                const minOpponentCards = Math.min(...gameState.players.filter(p => p.id !== aiId).map(p => p.hand.length));
+                if (currentPoints <= 6 && (ai.hand.length <= 2 || minOpponentCards >= 4)) {
+                    evaluateStopDeclaration(aiId);
+                    return;
+                }
+
+                const cardToDiscard = chooseAIDiscardCard(ai.hand);
+                ai.hand = ai.hand.filter(c => c.id !== cardToDiscard.id);
+                gameState.discardPile.push(cardToDiscard);
+                setMessage(`${ai.name}이(가) [${cardToDiscard.suit}${getRankLabel(cardToDiscard.rank)}] 카드를 버렸습니다.`);
+
+                updateAllUI();
+
+                if (ai.hand.length === 0) {
+                    const isHula = !wasMeldedBeforeAI && ai.hasMelded;
+                    finishRound(aiId, isHula, isHula ? `${ai.name}이(가) 한 번에 모든 패를 털어내어 [훌라] 승리했습니다!` : `${ai.name}이(가) 마지막 카드를 버려 승리했습니다.`);
+                    return;
+                }
+                nextTurn();
+            }, gameState.aiDelay);
+        }
+
+        function findBestMelds(hand) {
+            const results = [];
+            const sevens = hand.filter(c => c.rank === 7);
+            if (sevens.length > 0) {
+                results.push([sevens[0]]);
+                return results;
+            }
+            for (const suit of SUITS) {
+                const suitCards = hand.filter(c => c.suit === suit);
+                if (suitCards.length >= 3) {
+                    for (let len = suitCards.length; len >= 3; len--) {
+                        const combo = findRunOfLength(suitCards, len);
+                        if (combo) {
+                            results.push(combo);
+                            return results;
+                        }
+                    }
+                }
+            }
+            const byRank = {};
+            hand.forEach(c => {
+                if (!byRank[c.rank]) byRank[c.rank] = [];
+                byRank[c.rank].push(c);
+            });
+            for (const rank in byRank) {
+                if (byRank[rank].length >= 3) {
+                    results.push(byRank[rank]);
+                    return results;
+                }
+            }
+            return results;
+        }
+
+        function findRunOfLength(suitCards, targetLen) {
+            const n = suitCards.length;
+            const indices = [];
+            function backtrack(startIdx) {
+                if (indices.length === targetLen) {
+                    const picked = indices.map(i => suitCards[i]);
+                    return getValidRunSequence(picked);
+                }
+                for (let i = startIdx; i < n; i++) {
+                    indices.push(i);
+                    const res = backtrack(i + 1);
+                    if (res) return res;
+                    indices.pop();
+                }
+                return null;
+            }
+            return backtrack(0);
+        }
+
+        function addTableMeld(ownerId, cards) {
+            const val = validateMeld(cards);
+            gameState.tableMelds.push({
+                id: `meld_${Date.now()}_${Math.random()}`,
+                ownerId, type: val.type, cards: val.sortedCards
+            });
+        }
+
+        // 모든 카드를 조합으로 나눌 수 있으면 조합 목록, 아니면 null
+        function partitionAllCards(cards) {
+            if (cards.length === 0) return [];
+            for (const meld of listMelds(cards)) {
+                if (!meld.some(c => c.id === cards[0].id)) continue;
+                const ids = new Set(meld.map(c => c.id));
+                const rest = partitionAllCards(cards.filter(c => !ids.has(c.id)));
+                if (rest) return [meld, ...rest];
+            }
+            return null;
+        }
+
+        function chooseAIDiscardCard(hand) {
+            let worstCard = hand[0];
+            let highestPenaltyScore = -Infinity;
+            for (const card of hand) {
+                const sameRankCount = hand.filter(c => c.rank === card.rank).length;
+                const nearSuitCount = hand.filter(c => {
+                    if (c.suit !== card.suit || c.id === card.id) return false;
+                    const diff = Math.abs(c.rank - card.rank);
+                    return diff === 1 || diff === 12;
+                }).length;
+                let utilityKeep = (sameRankCount - 1) * 12 + nearSuitCount * 10;
+                if (card.rank === 7) utilityKeep += 50;
+                const discardPriority = getCardPoints(card.rank) - utilityKeep;
+                if (discardPriority > highestPenaltyScore) {
+                    highestPenaltyScore = discardPriority;
+                    worstCard = card;
+                }
+            }
+            return worstCard;
+        }
+
+        function updateWinsHeader() {
+            for (let i = 0; i < 4; i++) {
+                document.getElementById(`wins-${i}`).textContent = `${gameState.wins[i]}승`;
+            }
+        }
+
+        const PIP_LAYOUTS = {
+            2: [[50, 20, false], [50, 80, true]],
+            3: [[50, 18, false], [50, 50, false], [50, 82, true]],
+            4: [[30, 20, false], [70, 20, false], [30, 80, true], [70, 80, true]],
+            5: [[30, 20, false], [70, 20, false], [50, 50, false], [30, 80, true], [70, 80, true]],
+            6: [[30, 20, false], [70, 20, false], [30, 50, false], [70, 50, false], [30, 80, true], [70, 80, true]],
+            7: [[30, 20, false], [70, 20, false], [50, 35, false], [30, 50, false], [70, 50, false], [30, 80, true], [70, 80, true]],
+            8: [[30, 20, false], [70, 20, false], [50, 35, false], [30, 50, false], [70, 50, false], [50, 65, true], [30, 80, true], [70, 80, true]],
+            9: [
+                [30, 17, false], [70, 17, false],
+                [30, 39, false], [70, 39, false],
+                [50, 50, false],
+                [30, 61, true], [70, 61, true],
+                [30, 83, true], [70, 83, true]
+            ],
+            10: [
+                [30, 16, false], [70, 16, false],
+                [50, 28, false],
+                [30, 39, false], [70, 39, false],
+                [30, 61, true], [70, 61, true],
+                [50, 72, true],
+                [30, 84, true], [70, 84, true]
+            ]
+        };
+
+        function buildCardCenterArtwork(card, sizeMode) {
+            const rank = card.rank;
+            const suit = card.suit;
+            const isRed = isRedSuit(suit);
+            const accentColor = isRed ? '#dc2626' : '#0f172a';
+            const borderColor = isRed ? 'border-red-300 bg-red-50/70' : 'border-slate-300 bg-slate-100/80';
+
+            if (rank === 1) {
+                const aceSize = sizeMode === 'mini' ? 'text-2xl' : 'text-4xl md:text-5xl';
+                return `<div class="absolute inset-0 flex items-center justify-center pointer-events-none"><span class="${aceSize} leading-none drop-shadow-sm">${suit}</span></div>`;
+            }
+
+            if (rank >= 2 && rank <= 10) {
+                const coords = PIP_LAYOUTS[rank];
+                const pipSize = sizeMode === 'mini'
+                    ? (rank >= 8 ? 'text-[9px]' : 'text-[11px]')
+                    : (rank >= 8 ? 'text-xs md:text-sm' : 'text-sm md:text-base');
+                const pipsHtml = coords.map(([x, y, inv]) => `
+                    <span class="pip-item ${inv ? 'inverted' : ''} ${pipSize}" style="left:${x}%; top:${y}%;">${suit}</span>
+                `).join('');
+                return `<div class="pip-grid">${pipsHtml}</div>`;
+            }
+
+            const courtConfig = {
+                11: { letter: 'J', title: 'JACK', svg: `<svg viewBox="0 0 24 24" class="w-4 h-4 md:w-5 md:h-5" fill="none" stroke="${accentColor}" stroke-width="2.2"><path d="M12 2L4 7v6c0 5.55 3.84 10.74 8 12 4.16-1.26 8-6.45 8-12V7l-8-5z"/><path d="M12 7v10M8 11h8"/></svg>` },
+                12: { letter: 'Q', title: 'QUEEN', svg: `<svg viewBox="0 0 24 24" class="w-4 h-4 md:w-5 md:h-5" fill="${accentColor}"><path d="M12 3l2.5 5.5L20 6l-2 11H6L4 6l5.5 2.5L12 3zm-6 16h12v2H6v-2z"/></svg>` },
+                13: { letter: 'K', title: 'KING', svg: `<svg viewBox="0 0 24 24" class="w-4 h-4 md:w-5 md:h-5" fill="${accentColor}"><path d="M3 17h18v3H3v-3zm1.5-2L2 6l5.5 4L12 3l4.5 7L22 6l-2.5 9h-15z"/></svg>` }
+            };
+
+            const info = courtConfig[rank];
+            if (sizeMode === 'mini') {
+                return `<div class="absolute inset-x-2 inset-y-3 rounded border ${borderColor} flex flex-col items-center justify-center pointer-events-none"><span class="text-sm font-black leading-none">${info.letter}</span><span class="text-xs leading-none mt-0.5">${suit}</span></div>`;
+            }
+
+            return `
+                <div class="absolute inset-x-3.5 inset-y-5 md:inset-x-4 md:inset-y-6 rounded-md border ${borderColor} flex flex-col items-center justify-center pointer-events-none shadow-inner">
+                    ${info.svg}
+                    <div class="flex items-center gap-0.5 mt-0.5">
+                        <span class="text-lg md:text-2xl font-black leading-none">${info.letter}</span>
+                        <span class="text-sm md:text-lg leading-none">${suit}</span>
+                    </div>
+                    <span class="text-[8px] md:text-[9px] font-extrabold tracking-widest opacity-75 mt-0.5">${info.title}</span>
+                </div>
+            `;
+        }
+
+        function createCardElement(card, isSelected = false, sizeMode = 'normal') {
+            const div = document.createElement('div');
+            const colorClass = isRedSuit(card.suit) ? 'text-red-600' : 'text-slate-900';
+            const sizeClass = sizeMode === 'mini' ? 'mini' : (sizeMode === 'table' ? 'table-pile' : '');
+            div.className = `playing-card ${sizeClass} ${isSelected ? 'selected' : ''} ${colorClass}`;
+            const rankText = getRankLabel(card.rank);
+            const cornerRankClass = sizeMode === 'mini' ? 'text-xs font-black' : 'text-sm md:text-lg font-black';
+            const cornerSuitClass = sizeMode === 'mini' ? 'text-[10px]' : 'text-xs md:text-sm';
+            div.innerHTML = `
+                <div class="flex flex-col items-center leading-none z-10 w-4 md:w-5">
+                    <span class="${cornerRankClass}">${rankText}</span>
+                    <span class="${cornerSuitClass}">${card.suit}</span>
+                </div>
+                ${buildCardCenterArtwork(card, sizeMode)}
+                <div class="flex flex-col items-center leading-none rotate-180 self-end z-10 w-4 md:w-5">
+                    <span class="${cornerRankClass}">${rankText}</span>
+                    <span class="${cornerSuitClass}">${card.suit}</span>
+                </div>
+            `;
+            return div;
+        }
+
+        function updateAllUI() {
+            updateWinsHeader();
+            document.getElementById('round-indicator').textContent = `세트 ${gameState.setNumber} · 라운드 ${gameState.roundNumber}`;
+
+            for (let i = 0; i < 4; i++) {
+                const p = gameState.players[i];
+                const scoreEl = document.getElementById(`score-${i}`);
+                scoreEl.textContent = gameState.scores[i];
+                if (gameState.scores[i] <= 0) scoreEl.className = 'text-rose-400 font-black';
+                else if (gameState.scores[i] >= 150) scoreEl.className = 'text-emerald-400 font-black';
+                else scoreEl.className = 'text-white font-black';
+
+                const box = document.getElementById(`player-box-${i}`);
+                if (gameState.currentTurn === i && gameState.turnPhase !== 'END' && gameState.turnPhase !== 'DEAL') box.classList.add('active-turn-badge', 'bg-emerald-900/90');
+                else box.classList.remove('active-turn-badge', 'bg-emerald-900/90');
+
+                const statusEl = document.getElementById(`status-${i}`);
+                statusEl.textContent = p.hasMelded ? `등록 · ${p.hand.length}장` : `미등록 · ${p.hand.length}장`;
+
+                box.querySelector('.take-note')?.remove();
+                const taken = gameState.takeNotes[i];
+                if (taken && gameState.turnPhase !== 'END') {
+                    box.insertAdjacentHTML('beforeend', `<span class="take-note">버린 패 ${taken.suit}${getRankLabel(taken.rank)} 가져감</span>`);
+                }
+            }
+
+            renderAIHands();
+
+            const myHandEl = document.getElementById('hand-0');
+            myHandEl.innerHTML = '';
+            const myPlayer = gameState.players[0];
+            const isDealing = gameState.turnPhase === 'DEAL';
+            const cardCount = isDealing ? HAND_SIZE : myPlayer.hand.length;
+            const showMarks = !isDealing && gameState.turnPhase !== 'END';
+            const meldableIds = new Set(
+                showMarks ? listMelds(myPlayer.hand).filter(m => m.length >= 3).flat().map(c => c.id) : []
+            );
+
+            myPlayer.hand.forEach((card, idx) => {
+                const isSelected = gameState.selectedCardIds.includes(card.id);
+                const cardEl = createCardElement(card, isSelected, 'normal');
+                cardEl.style.zIndex = idx + 1;
+                cardEl.onclick = () => toggleSelectCard(card.id);
+                cardEl.dataset.id = card.id;
+                if (showMarks) markHandCard(cardEl, card, meldableIds);
+                if (gameState.hiddenCard?.id === card.id) cardEl.classList.add('deal-slot');
+                myHandEl.appendChild(cardEl);
+            });
+            if (isDealing) {
+                for (let idx = myPlayer.hand.length; idx < HAND_SIZE; idx++) {
+                    const slot = document.createElement('div');
+                    slot.className = 'playing-card deal-slot';
+                    myHandEl.appendChild(slot);
+                }
+            }
+
+            fitHand();
+
+            const myPoints = calculateHandPoints(myPlayer.hand);
+            document.getElementById('my-hand-points').textContent = myPoints;
+
+            const deckCountEl = document.getElementById('deck-count');
+            if (deckCountEl) deckCountEl.textContent = gameState.deck.length;
+
+            const discardEl = document.getElementById('discard-pile');
+            discardEl.innerHTML = '';
+            if (gameState.discardPile.length > 0) {
+                const topDiscard = gameState.discardPile[gameState.discardPile.length - 1];
+                const cardEl = createCardElement(topDiscard, false, 'table');
+                const isMyDraw = gameState.currentTurn === 0 && gameState.turnPhase === 'DRAW';
+                const canTake = isMyDraw && canUseDiscardCard(topDiscard);
+                cardEl.style.cursor = isMyDraw ? (canTake ? 'pointer' : 'not-allowed') : 'default';
+                cardEl.style.opacity = isMyDraw && !canTake ? '0.55' : '1';
+                if (canTake) cardEl.classList.add('can-take');
+                discardEl.appendChild(cardEl);
+
+                const hint = document.createElement('span');
+                hint.className = 'absolute -bottom-1 z-10 left-1/2 -translate-x-1/2 text-[9px] font-black px-1.5 py-0.5 rounded-full whitespace-nowrap ' +
+                    (isMyDraw && !canTake ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white');
+                if (isMyDraw) {
+                    hint.textContent = canTake ? '👆 가져올 수 있음' : '등록불가';
+                    discardEl.appendChild(hint);
+                }
+            } else {
+                discardEl.innerHTML = '<span class="text-[11px] text-white/40">비어있음</span>';
+            }
+
+            const meldsContainer = document.getElementById('table-melds');
+            const meldCountLabel = document.getElementById('meld-count-label');
+            meldCountLabel.textContent = `총 ${gameState.tableMelds.length}개 조합`;
+            meldsContainer.innerHTML = '';
+
+            if (gameState.tableMelds.length === 0) {
+                meldsContainer.innerHTML = '<span class="text-xs text-white/35 italic">아직 등록된 카드가 없습니다.</span>';
+            } else {
+                gameState.tableMelds.forEach(meld => {
+                    const groupDiv = document.createElement('div');
+                    groupDiv.className = 'meld-group flex items-center -space-x-2 bg-black/35 border border-white/20 rounded-lg p-1.5 cursor-pointer';
+                    groupDiv.title = '내 손패 1장 선택 후 클릭하여 붙이기';
+                    groupDiv.onclick = () => handleTableMeldClick(meld.id);
+                    const selectedOne = gameState.selectedCardIds.length === 1
+                        ? myPlayer.hand.find(c => c.id === gameState.selectedCardIds[0]) : null;
+                    const candidates = selectedOne ? [selectedOne] : myPlayer.hand;
+                    if (gameState.turnPhase !== 'END' && candidates.some(c => canPlayerLayOff(myPlayer, c, meld))) {
+                        groupDiv.classList.add('layoff-target');
+                    }
+                    meld.cards.forEach(c => {
+                        const miniCard = createCardElement(c, false, 'mini');
+                        miniCard.style.cursor = 'pointer';
+                        groupDiv.appendChild(miniCard);
+                    });
+                    meldsContainer.appendChild(groupDiv);
+                });
+            }
+
+            const isMyActionPhase = gameState.currentTurn === 0 && gameState.turnPhase === 'ACTION';
+            const selectedCount = gameState.selectedCardIds.length;
+            const selectedCards = myPlayer.hand.filter(c => gameState.selectedCardIds.includes(c.id));
+            const mustUseDrawn = gameState.drawnFromDiscardId && !gameState.drawnCardUsed;
+
+            const includesDrawn = !mustUseDrawn || gameState.selectedCardIds.includes(gameState.drawnFromDiscardId);
+            document.getElementById('btn-meld').disabled = !(isMyActionPhase && validateMeld(selectedCards).valid && includesDrawn);
+            document.getElementById('btn-discard').disabled = !(isMyActionPhase && selectedCount === 1 && !mustUseDrawn);
+            document.getElementById('btn-stop').disabled = !(isMyActionPhase && myPoints <= 10 && !mustUseDrawn);
+
+            fitMelds();
+        }
+
+        // 손패가 화면 폭 안에 모두 들어오도록 겹침 조절
+        function fitHand() {
+            const handEl = document.getElementById('hand-0');
+            const cards = [...handEl.children];
+            if (cards.length < 2) return;
+            const cardWidth = cards[0].offsetWidth;
+            const room = handEl.clientWidth - 16;
+            const margin = Math.min(8, Math.floor((room - cardWidth) / (cards.length - 1) - cardWidth));
+            // 다시 그릴 때 카드가 흔들리지 않도록 전환 효과를 잠시 끄고 적용
+            cards.forEach(el => el.style.transition = 'none');
+            cards.slice(1).forEach(el => el.style.marginLeft = `${margin}px`);
+            void handEl.offsetWidth;
+            cards.forEach(el => el.style.transition = '');
+        }
+
+        // 바닥 등록 패가 스크롤 없이 모두 보이도록 카드 크기 축소
+        function fitMelds() {
+            const box = document.getElementById('table-melds');
+            const setSize = h => {
+                box.style.setProperty('--meld-card-h', `${h}px`);
+                box.style.setProperty('--meld-card-w', `${h * 0.695}px`);
+                box.classList.toggle('tiny', h < 58 || window.innerWidth < 640);
+            };
+            box.style.removeProperty('--meld-card-h');
+            box.style.removeProperty('--meld-card-w');
+            box.classList.remove('tiny');
+            const first = box.querySelector('.playing-card');
+            if (!first) return;
+            let h = first.offsetHeight;
+            setSize(h);
+            while (h > 20 && (box.scrollHeight > box.clientHeight + 1 || box.scrollWidth > box.clientWidth + 1)) {
+                setSize(--h);
+            }
+        }
+
+        function markHandCard(cardEl, card, meldableIds) {
+            const me = gameState.players[0];
+            const isSeven = card.rank === 7;
+            const isMeldable = meldableIds.has(card.id);
+            const isLayOff = gameState.tableMelds.some(m => canPlayerLayOff(me, card, m));
+            const isMust = mustRegisterDrawnCard() && card.id === gameState.drawnFromDiscardId;
+
+            const tags = [];
+            if (gameState.newCard?.id === card.id) {
+                cardEl.classList.add('new-card');
+                tags.push(`<span class="card-tag tag-new">${gameState.newCard.label}</span>`);
+            }
+            if (isMust) tags.push('<span class="card-tag tag-must">필수</span>');
+            if (isSeven) tags.push('<span class="card-tag tag-seven">7</span>');
+            if (isMeldable) tags.push('<span class="card-tag tag-meld">등록</span>');
+            if (isLayOff) tags.push('<span class="card-tag tag-layoff">붙이기</span>');
+            if (tags.length === 0) return;
+
+            if (isSeven) cardEl.classList.add('mark-seven');
+            else if (isMeldable) cardEl.classList.add('mark-meld');
+            else if (isLayOff) cardEl.classList.add('mark-layoff');
+            cardEl.insertAdjacentHTML('beforeend', `<div class="card-tags">${tags.join('')}</div>`);
+        }
+
+        function renderAIHands() {
+            const isDealing = gameState.turnPhase === 'DEAL';
+            const isEnd = gameState.turnPhase === 'END';
+            [1, 2, 3].forEach(pid => {
+                const handEl = document.getElementById(`hand-${pid}`);
+                handEl.innerHTML = '';
+                handEl.classList.toggle('revealed', isEnd);
+                const hand = gameState.players[pid].hand;
+
+                // 라운드가 끝나면 남은 패를 앞면으로 공개
+                if (isEnd) {
+                    handEl.innerHTML = hand.length === 0
+                        ? '<span class="text-xs text-emerald-300 font-bold">남은 카드 없음</span>'
+                        : hand.map(c => `<span class="px-1.5 py-0.5 rounded bg-white text-sm font-black shadow ${isRedSuit(c.suit) ? 'text-red-600' : 'text-slate-900'}">${c.suit}${getRankLabel(c.rank)}</span>`).join('');
+                    return;
+                }
+
+                const slots = isDealing ? HAND_SIZE : hand.length;
+                for (let i = 0; i < slots; i++) {
+                    const isHidden = i >= hand.length || (gameState.hiddenCard?.pid === pid && i === slots - 1);
+                    const back = document.createElement('div');
+                    back.className = `card-back ${pid === 2 ? 'ai-horiz' : 'ai-vert'}${isHidden ? ' deal-slot' : ''}`;
+                    handEl.appendChild(back);
+                }
+            });
+        }
+
+        window.addEventListener('resize', () => {
+            if (gameState.players && gameState.players.length === 4) updateAllUI();
+        });
+
+        // 메시지 줄바꿈 등으로 바닥 영역 크기가 바뀌면 다시 맞춤
+        new ResizeObserver(() => fitMelds()).observe(document.getElementById('table-melds'));
+
+        window.onload = function () {
+            startNewSet();
+        };
+    </script>
+</body>
+</html>
