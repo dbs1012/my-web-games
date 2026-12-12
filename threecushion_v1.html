@@ -1,0 +1,1428 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>쓰리쿠션 챔피언십</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        * { box-sizing: border-box; }
+        html, body {
+            width: 100vw; height: 100dvh; margin: 0; padding: 0; overflow: hidden;
+            font-family: 'Noto Sans KR', sans-serif;
+            background: radial-gradient(circle at center, #1e293b 0%, #0f172a 75%, #020617 100%);
+            user-select: none; touch-action: none;
+        }
+        .table-container { box-shadow: 0 20px 50px rgba(0,0,0,.75), 0 0 0 1px rgba(255,255,255,.1); }
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-track { background: rgba(0,0,0,.25); }
+        ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.3); border-radius: 4px; }
+        .sel-on  { background:#f59e0b !important; color:#0f172a !important; border-color:#fcd34d !important; }
+        * { -webkit-tap-highlight-color: transparent; }
+        footer { padding-bottom: max(0.375rem, env(safe-area-inset-bottom)); }
+        @media (max-width: 640px) {
+            header button { padding: 4px 8px !important; font-size: 11px !important; }
+        }
+        @media (max-width: 640px) and (orientation: portrait) {
+            header .hidden { display: none !important; }
+            header > div:first-child span { display: none; }
+            #scoreboard { gap: 4px !important; padding-left: 6px !important; padding-right: 6px !important; }
+            .sb-stats, .sb-bar { display: none !important; }
+            #scoreboard > div { padding: 4px 6px !important; }
+            #scoreboard .text-3xl { font-size: 1.5rem !important; }
+            #table-wrapper { min-height: 45dvh; }
+            footer .xl\:inline { display: none !important; }
+        }
+        @media (max-height: 520px) {
+            header { padding-top: 2px !important; padding-bottom: 2px !important; }
+            #scoreboard { padding-top: 2px !important; padding-bottom: 2px !important; }
+            main { padding-top: 0 !important; padding-bottom: 0 !important; gap: 2px !important; }
+            footer { padding-top: 2px !important; }
+            .sb-stats, .sb-bar { display: none !important; }
+        }
+        .think-dot::after { content:''; animation: dots 1.2s steps(4,end) infinite; }
+        @keyframes dots { 0%{content:''} 25%{content:'.'} 50%{content:'..'} 75%{content:'...'} }
+    </style>
+</head>
+<body class="text-white flex flex-col justify-between">
+
+    <!-- 헤더 -->
+    <header class="shrink-0 bg-slate-950/85 backdrop-blur-md border-b border-white/15 px-3 py-2 md:px-6 flex flex-wrap items-center justify-between gap-2 z-30">
+        <div class="flex items-center gap-2.5 shrink-0">
+            <div class="bg-gradient-to-r from-sky-600 to-emerald-500 text-white font-black px-2.5 py-1 rounded-lg text-sm md:text-lg tracking-wider shadow">🎱 쓰리쿠션</div>
+            <span class="hidden lg:inline text-xs md:text-sm text-amber-200 font-bold">수구가 쿠션 3회 이상 → 두 목적구를 모두 맞히면 1점</span>
+        </div>
+        <div class="flex flex-wrap items-center justify-end gap-1.5 md:gap-2">
+            <button id="btn-assist" onclick="toggleAssist()" class="bg-white/10 hover:bg-white/20 border border-white/20 px-2.5 py-1.5 rounded-lg text-xs md:text-sm font-bold transition whitespace-nowrap">📐 보조선 ON</button>
+            <button id="btn-hint" onclick="toggleHint()" class="bg-white/10 hover:bg-white/20 border border-white/20 px-2.5 py-1.5 rounded-lg text-xs md:text-sm font-bold transition whitespace-nowrap">💡 힌트 OFF</button>
+            <button id="btn-hint-apply" onclick="applyHint()" class="hidden bg-violet-500 hover:bg-violet-400 text-white px-2.5 py-1.5 rounded-lg text-xs md:text-sm font-black transition whitespace-nowrap">힌트 적용</button>
+            <button id="btn-trail" onclick="toggleTrail()" class="bg-white/10 hover:bg-white/20 border border-white/20 px-2.5 py-1.5 rounded-lg text-xs md:text-sm font-bold transition whitespace-nowrap">〰️ 경로선 OFF</button>
+            <button id="btn-sfx" onclick="toggleSfx()" class="bg-white/10 hover:bg-white/20 border border-white/20 px-2.5 py-1.5 rounded-lg text-xs md:text-sm font-bold transition whitespace-nowrap">🔊 소리</button>
+            <button onclick="openSetupModal()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 px-3 py-1.5 rounded-lg text-xs md:text-sm font-black transition shadow">🔄 새 경기</button>
+            <button onclick="toggleRulesModal(true)" class="bg-white/10 hover:bg-white/20 border border-white/20 px-3 py-1.5 rounded-lg text-xs md:text-sm font-bold transition">📖 규칙</button>
+        </div>
+    </header>
+
+    <!-- 스코어보드 -->
+    <section id="scoreboard" class="shrink-0 px-3 py-2 md:px-6 max-w-7xl w-full mx-auto grid grid-cols-[1fr_auto_1fr] gap-2 md:gap-3 z-20"></section>
+
+    <!-- 당구대 -->
+    <main class="flex-1 min-h-0 flex flex-col items-center justify-center px-3 py-1 md:px-6 max-w-7xl w-full mx-auto gap-2">
+        <div id="table-wrapper" class="flex-1 min-h-0 w-full flex items-center justify-center relative">
+            <canvas id="billiard-canvas" class="table-container rounded-2xl cursor-crosshair"></canvas>
+            <div id="status-banner" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:82%;pointer-events:none;opacity:0;transition:opacity .25s;z-index:10" class="rounded-2xl px-4 py-2.5 text-center text-sm md:text-lg font-black shadow-2xl backdrop-blur-sm"></div>
+        </div>
+    </main>
+
+    <!-- 조작 바 -->
+    <footer class="shrink-0 bg-slate-950/90 border-t border-white/15 px-3 py-1.5 md:px-6 z-20">
+        <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-center gap-2 md:gap-3">
+            <div class="flex items-center gap-2 bg-slate-900 border border-white/15 px-2.5 py-1 rounded-xl shrink-0" title="수구의 어느 부분을 칠지 드래그해 당점을 정하세요">
+                <div id="spin-pad" class="w-11 h-11 rounded-full bg-white border-2 border-slate-400 relative cursor-pointer shadow-inner shrink-0">
+                    <div class="absolute inset-x-0 top-1/2 h-[1px] bg-slate-300 pointer-events-none"></div>
+                    <div class="absolute inset-y-0 left-1/2 w-[1px] bg-slate-300 pointer-events-none"></div>
+                    <div id="spin-dot" class="w-2.5 h-2.5 rounded-full bg-red-600 border border-white absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none shadow" style="left:50%;top:50%;"></div>
+                </div>
+                <div class="hidden md:flex flex-col leading-tight w-40 shrink-0">
+                    <span class="text-[11px] font-extrabold text-amber-300">당점 (회전)</span>
+                    <span id="spin-label" class="text-[11px] font-black text-white whitespace-nowrap">정중앙 (무회전)</span>
+                </div>
+                <button type="button" onclick="resetSpin()" class="text-[10px] bg-white/10 hover:bg-white/20 px-1.5 py-0.5 rounded text-gray-200 font-bold">초기화</button>
+            </div>
+
+            <div class="flex items-center gap-1 bg-slate-900 border border-white/15 px-2 py-1 rounded-xl shrink-0">
+                <span class="text-xs md:text-sm font-extrabold text-amber-300">각도</span>
+                <button onclick="adjustAimAngle(-1)" class="ang-btn bg-white/10 hover:bg-white/20 disabled:opacity-40 font-black px-1.5 py-0.5 rounded text-xs" title="-1°">◀◀</button>
+                <button onclick="adjustAimAngle(-0.1)" class="ang-btn bg-white/10 hover:bg-white/20 disabled:opacity-40 font-black px-1.5 py-0.5 rounded text-xs" title="-0.1°">◀</button>
+                <span id="angle-text" class="text-xs md:text-sm font-black text-white w-16 text-center whitespace-nowrap" style="font-variant-numeric:tabular-nums">0.0°</span>
+                <button onclick="adjustAimAngle(0.1)" class="ang-btn bg-white/10 hover:bg-white/20 disabled:opacity-40 font-black px-1.5 py-0.5 rounded text-xs" title="+0.1°">▶</button>
+                <button onclick="adjustAimAngle(1)" class="ang-btn bg-white/10 hover:bg-white/20 disabled:opacity-40 font-black px-1.5 py-0.5 rounded text-xs" title="+1°">▶▶</button>
+            </div>
+
+            <div class="flex items-center gap-2 w-[170px] md:w-[250px] shrink-0">
+                <span class="text-xs md:text-sm font-extrabold text-emerald-300 shrink-0">파워</span>
+                <input id="power-slider" type="range" min="5" max="100" step="1" value="50" oninput="setPower(this.value/100)" class="flex-1 min-w-0 accent-amber-400 cursor-pointer">
+                <span id="power-text" class="text-xs md:text-sm font-black text-white w-10 text-right" style="font-variant-numeric:tabular-nums">50%</span>
+            </div>
+
+            <button id="btn-shoot-now" onclick="shootWithCurrentAim(); this.blur()" class="shrink-0 whitespace-nowrap bg-emerald-500 hover:bg-emerald-400 disabled:bg-gray-700 disabled:text-gray-400 text-slate-950 font-black px-4 py-1.5 rounded-xl text-xs md:text-sm shadow transition">🎱 샷 발사</button>
+            <span class="hidden xl:inline text-[11px] text-gray-400">드래그: 조준 · ←/→ 0.1° (Shift 1°) · ↑/↓ 파워 · Space 발사</span>
+        </div>
+    </footer>
+
+    <!-- 세로 화면 안내 -->
+    <div id="rotate-tip" class="hidden fixed left-1/2 -translate-x-1/2 top-14 z-40 bg-amber-500 text-slate-950 font-black text-xs rounded-full px-4 py-2 shadow-lg items-center gap-2 whitespace-nowrap">
+        📱 가로로 돌리면 더 크게 플레이할 수 있어요
+        <button onclick="dismissRotateTip()" class="px-1 text-base leading-none">✕</button>
+    </div>
+
+    <!-- 설정 모달 -->
+    <div id="setup-modal" class="fixed inset-0 bg-black/85 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+        <div class="max-h-full overflow-y-auto bg-slate-900 border border-amber-400/50 rounded-2xl max-w-lg w-full p-5 md:p-6 shadow-2xl text-white">
+            <div class="text-center mb-4">
+                <span class="inline-block bg-sky-600 text-white text-xs font-black px-3 py-1 rounded-full mb-2">쓰리쿠션 · 선수용 대형 대 (284 × 142cm)</span>
+                <h2 class="text-xl md:text-2xl font-black text-amber-300">경기 설정</h2>
+            </div>
+
+            <div class="mb-3 bg-black/40 p-3 rounded-xl border border-white/10">
+                <label class="block text-xs md:text-sm font-extrabold text-emerald-300 mb-2">1. 목표 점수</label>
+                <div class="grid grid-cols-6 gap-1.5 mb-2">
+                    <button type="button" class="tgt-btn bg-slate-800 border border-white/15 py-1.5 rounded-lg text-sm font-black" data-v="10" onclick="setTarget(10)">10</button>
+                    <button type="button" class="tgt-btn bg-slate-800 border border-white/15 py-1.5 rounded-lg text-sm font-black" data-v="15" onclick="setTarget(15)">15</button>
+                    <button type="button" class="tgt-btn bg-slate-800 border border-white/15 py-1.5 rounded-lg text-sm font-black" data-v="20" onclick="setTarget(20)">20</button>
+                    <button type="button" class="tgt-btn bg-slate-800 border border-white/15 py-1.5 rounded-lg text-sm font-black" data-v="30" onclick="setTarget(30)">30</button>
+                    <button type="button" class="tgt-btn bg-slate-800 border border-white/15 py-1.5 rounded-lg text-sm font-black" data-v="40" onclick="setTarget(40)">40</button>
+                    <button type="button" class="tgt-btn bg-slate-800 border border-white/15 py-1.5 rounded-lg text-sm font-black" data-v="50" onclick="setTarget(50)">50</button>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                    <input id="target-input" type="number" min="1" max="100" step="1" value="20" inputmode="numeric" onchange="setTarget(this.value)" oninput="setTarget(this.value, true)" class="w-24 bg-slate-800 border border-white/20 rounded-lg px-2 py-1 text-center font-black text-white select-text">
+                    <span class="text-xs md:text-sm text-gray-200">먼저 <b id="target-label" class="text-amber-300 text-base">20</b>점을 내면 승리 (직접 입력 1~100)</span>
+                </div>
+            </div>
+
+            <div class="mb-3 bg-black/40 p-3 rounded-xl border border-white/10">
+                <label class="block text-xs md:text-sm font-extrabold text-emerald-300 mb-2">2. AI 실력 (5단계)</label>
+                <div class="grid grid-cols-5 gap-1.5 mb-2">
+                    <button type="button" class="lv-btn bg-slate-800 border border-white/15 py-1.5 rounded-lg text-xs font-black leading-tight" data-v="1" onclick="setLevel(1)">Lv.1<br><span class="text-[10px] font-bold">입문</span></button>
+                    <button type="button" class="lv-btn bg-slate-800 border border-white/15 py-1.5 rounded-lg text-xs font-black leading-tight" data-v="2" onclick="setLevel(2)">Lv.2<br><span class="text-[10px] font-bold">아마추어</span></button>
+                    <button type="button" class="lv-btn bg-slate-800 border border-white/15 py-1.5 rounded-lg text-xs font-black leading-tight" data-v="3" onclick="setLevel(3)">Lv.3<br><span class="text-[10px] font-bold">고수</span></button>
+                    <button type="button" class="lv-btn bg-slate-800 border border-white/15 py-1.5 rounded-lg text-xs font-black leading-tight" data-v="4" onclick="setLevel(4)">Lv.4<br><span class="text-[10px] font-bold">프로</span></button>
+                    <button type="button" class="lv-btn bg-slate-800 border border-white/15 py-1.5 rounded-lg text-xs font-black leading-tight" data-v="5" onclick="setLevel(5)">Lv.5<br><span class="text-[10px] font-bold">챔피언</span></button>
+                </div>
+                <p id="level-desc" class="text-xs text-sky-300 font-bold min-h-[2rem]"></p>
+            </div>
+
+            <div class="mb-3 bg-black/40 p-3 rounded-xl border border-white/10">
+                <label class="block text-xs md:text-sm font-extrabold text-emerald-300 mb-2">3. 선공 (선공이 흰 공)</label>
+                <div class="grid grid-cols-3 gap-2">
+                    <button type="button" class="first-btn bg-slate-800 border border-white/15 py-1.5 rounded-lg text-sm font-black" data-v="me" onclick="setFirst('me')">나 먼저</button>
+                    <button type="button" class="first-btn bg-slate-800 border border-white/15 py-1.5 rounded-lg text-sm font-black" data-v="ai" onclick="setFirst('ai')">AI 먼저</button>
+                    <button type="button" class="first-btn bg-slate-800 border border-white/15 py-1.5 rounded-lg text-sm font-black" data-v="random" onclick="setFirst('random')">랜덤</button>
+                </div>
+                <label class="mt-2.5 flex items-center gap-2 text-xs md:text-sm text-gray-200 cursor-pointer">
+                    <input id="equalize-input" type="checkbox" checked class="accent-amber-400 w-4 h-4">
+                    후공 동점 기회 적용 (선공이 먼저 도달하면 후공에게 마지막 이닝 부여)
+                </label>
+            </div>
+
+            <button onclick="startMatch()" class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black py-3 rounded-xl text-base md:text-lg shadow-lg transition">🎱 경기 시작</button>
+        </div>
+    </div>
+
+    <!-- 결과 모달 -->
+    <div id="win-modal" class="fixed inset-0 bg-black/85 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+        <div class="bg-slate-900 border-2 border-amber-400 rounded-2xl max-w-md w-full p-6 shadow-2xl text-center text-white">
+            <span class="inline-block bg-amber-500 text-slate-950 text-xs font-black px-3 py-1 rounded-full mb-2">경기 종료</span>
+            <h2 id="win-title" class="text-2xl md:text-3xl font-black text-amber-300 mb-2">🎉 승리!</h2>
+            <p id="win-subtitle" class="text-xs md:text-sm text-gray-200 mb-4 leading-relaxed"></p>
+            <div id="win-stats" class="grid grid-cols-2 gap-3 mb-5 text-xs"></div>
+            <button onclick="openSetupModal()" class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-black py-3 rounded-xl text-base shadow-lg transition">다시 한 판 하기</button>
+        </div>
+    </div>
+
+    <!-- 규칙 모달 -->
+    <div id="rules-modal" class="fixed inset-0 bg-black/85 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+        <div class="bg-slate-900 border border-emerald-400/40 rounded-2xl max-w-xl w-full p-5 md:p-6 shadow-2xl text-white max-h-[85vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-white/15 pb-3 mb-4">
+                <h2 class="text-lg md:text-xl font-black text-amber-300">📋 쓰리쿠션 규칙</h2>
+                <button onclick="toggleRulesModal(false)" class="text-gray-400 hover:text-white text-2xl font-bold px-2">&times;</button>
+            </div>
+            <div class="space-y-3.5 text-xs md:text-sm text-gray-200 leading-relaxed">
+                <div>
+                    <h3 class="font-black text-emerald-300 mb-1">1. 경기 구성</h3>
+                    <ul class="list-disc pl-5 space-y-1">
+                        <li>공 3개(흰 공·노란 공·빨간 공), 대회용 대형 당구대(284 × 142cm). 선공이 흰 공, 후공이 노란 공을 칩니다.</li>
+                        <li>첫 샷은 <b>빨간 공을 먼저</b> 맞혀야 하며, 아니면 점수 없이 차례가 넘어갑니다.</li>
+                    </ul>
+                </div>
+                <div>
+                    <h3 class="font-black text-emerald-300 mb-1">2. 득점</h3>
+                    <ul class="list-disc pl-5 space-y-1">
+                        <li>내 수구가 <b>쿠션을 3회 이상</b> 맞힌 뒤 <b>두 번째 목적구</b>를 맞히면 1점입니다. 첫 번째 공을 맞히기 전의 쿠션도 센니다.</li>
+                        <li>득점하면 같은 사람이 계속 치고, 실패하면 상대 차례입니다. (이닝 교대)</li>
+                    </ul>
+                </div>
+                <div>
+                    <h3 class="font-black text-emerald-300 mb-1">3. 승리</h3>
+                    <ul class="list-disc pl-5 space-y-1">
+                        <li>목표 점수에 먼저 도달하면 승리합니다. 선공이 먼저 도달하면 후공에게 <b>마지막 동점 이닝</b>을 줍니다. 후공도 도달하면 무승부입니다.</li>
+                    </ul>
+                </div>
+                <div>
+                    <h3 class="font-black text-emerald-300 mb-1">4. 조작과 당점</h3>
+                    <ul class="list-disc pl-5 space-y-1">
+                        <li>당구대를 누르거나 끌어 조준하고, ◀▶ 버튼 또는 ←/→ 키로 0.1° 단위 미세 조정을 합니다.</li>
+                        <li>당점 다이얼: 위쪽=밀어치기(팔로우), 아래쪽=끌어치기(드로우), 좌우=회전(쿠션에서 꺾이는 각도가 달라짐).</li>
+                        <li>수구가 지나간 길과 쿠션 횟수가 번호로 표시됩니다.</li>
+                    </ul>
+                </div>
+                <div>
+                    <h3 class="font-black text-emerald-300 mb-1">5. AI 5단계</h3>
+                    <ul class="list-disc pl-5 space-y-1">
+                        <li>Lv.1 입문 · Lv.2 아마추어 · Lv.3 고수 · Lv.4 프로 · Lv.5 챔피언. 단계가 높을수록 더 많은 경로를 계산하고 회전을 쓰며 샷이 정확합니다.</li>
+                        <li>득점할 길이 없으면 높은 단계는 상대가 치기 어려운 배치를 남깁니다.</li>
+                    </ul>
+                </div>
+            </div>
+            <button onclick="toggleRulesModal(false)" class="mt-5 w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-black py-2.5 rounded-xl text-sm transition">확인했습니다</button>
+        </div>
+    </div>
+
+    <script>
+// ==PHYSICS_START==
+// ==========================================
+// 1. 물리 상수 (단위: mm, 속도: mm/프레임, 60프레임/초)
+// ==========================================
+const PW = 2840, PH = 1420, RAIL = 130;         // 경기면 284 x 142cm, 프레임 두께
+const LW = PW + RAIL * 2, LH = PH + RAIL * 2;   // 화면 논리 크기
+const BR = 30.75;                               // 공 반지름 (지름 61.5mm)
+const MIN_X = RAIL + BR, MAX_X = RAIL + PW - BR;
+const MIN_Y = RAIL + BR, MAX_Y = RAIL + PH - BR;
+const MAX_SPEED = 115;                          // 100% 파워 ≈ 6.9m/s
+const A_SLIDE = 0.7;                            // 미끄럼 마찰 가속도
+const ROLL_DECAY = 0.9958, ROLL_CONST = 0.03;   // 구름 저항
+const SPIN_DECAY = 0.996;
+const E_BALL = 0.95;                            // 공-공 반발
+const MU_CUSHION = 0.12;                        // 쿠션 마찰 (회전이 반사각에 주는 영향)
+const OFFSET_MAX = 0.62;                        // 당점 최대 오프셋 (공 반지름 비율)
+const SQUIRT = 0;                               // 당점을 바꿔도 출발 방향은 조준선과 동일
+const MAX_FRAMES = 5000;
+
+const BALL_SPECS = [
+    { id: 0, name: '흰 공',   color: '#f8f7f2', stroke: '#b8b5a6' },
+    { id: 1, name: '노란 공', color: '#f6c915', stroke: '#a37d00' },
+    { id: 2, name: '빨간 공', color: '#d92b2b', stroke: '#8a1212' }
+];
+
+function makeBall(spec, x, y) {
+    return { id: spec.id, name: spec.name, color: spec.color, stroke: spec.stroke, x, y, vx: 0, vy: 0, qx: 0, qy: 0, ws: 0 };
+}
+
+// 대회 오프닝 배치: 빨강=풋 스팟, 노랑=헤드 스팟, 흰=헤드 라인 위 21cm
+function openingLayout() {
+    const hx = RAIL + PW / 4, fx = RAIL + PW * 3 / 4, cy = RAIL + PH / 2;
+    return [{ x: hx, y: cy - 210 }, { x: hx, y: cy }, { x: fx, y: cy }];
+}
+
+function newLog(cueIdx, track) {
+    return { cueIdx, cushions: 0, hits: [], cushAtSecond: -1, done: false, marks: track ? [] : null };
+}
+
+// 수구 발사. side: 오른쪽 +, height: 위쪽(밀어치기) +
+function launchCue(cue, angle, speed, side, height) {
+    const a = angle - SQUIRT * side;
+    const dx = Math.cos(a), dy = Math.sin(a);
+    cue.vx = dx * speed; cue.vy = dy * speed;
+    const q = 2.5 * speed * height;          // 앞/뒤 회전 (표면 속도)
+    cue.qx = dx * q; cue.qy = dy * q;
+    cue.ws = -2.5 * speed * side;            // 좌우 회전
+    return a;
+}
+
+// 쿠션 충돌. 회전이 반사각과 속도에 영향을 줌
+function cushionBounce(b, nx, ny, fx) {
+    const vn = b.vx * nx + b.vy * ny;
+    if (vn <= 0) return false;
+    const e = Math.max(0.5, 0.9 - 0.0035 * vn);
+    const tx = -ny, ty = nx;
+    let vt = b.vx * tx + b.vy * ty;
+    const u = vt + b.ws;
+    if (Math.abs(u) > 1e-6) {
+        let k = Math.min(MU_CUSHION * (1 + e) * vn, Math.abs(u) / 3.5);
+        k = -Math.sign(u) * k;
+        vt += k; b.ws -= 2.5 * k;
+    }
+    vt *= 0.985;
+    const qn = b.qx * nx + b.qy * ny, qt = b.qx * tx + b.qy * ty;
+    const nqn = -0.5 * qn;
+    const vnNew = -e * vn;
+    b.vx = vnNew * nx + vt * tx; b.vy = vnNew * ny + vt * ty;
+    b.qx = nqn * nx + qt * tx;   b.qy = nqn * ny + qt * ty;
+    if (fx) fx.cushion(vn);
+    return true;
+}
+
+// 프레임당 마찰: 미끄럼 → 구름 전환, 구름 저항
+function frameFriction(b) {
+    const sx = b.vx - b.qx, sy = b.vy - b.qy;
+    const sl = Math.hypot(sx, sy);
+    if (sl > 1e-9) {
+        const a = Math.min(A_SLIDE, sl / 3.5);
+        const ux = sx / sl, uy = sy / sl;
+        b.vx -= a * ux; b.vy -= a * uy;
+        b.qx += 2.5 * a * ux; b.qy += 2.5 * a * uy;
+    }
+    const sp = Math.hypot(b.vx, b.vy);
+    if (sp > 1e-9) {
+        const ns = sp * ROLL_DECAY - ROLL_CONST;
+        const k = ns > 0 ? ns / sp : 0;
+        b.vx *= k; b.vy *= k; b.qx *= k; b.qy *= k;
+    } else { b.qx *= 0.97; b.qy *= 0.97; }
+    b.ws *= SPIN_DECAY;
+    if (Math.hypot(b.vx, b.vy) < 0.07 && Math.hypot(b.qx, b.qy) < 0.2) {
+        b.vx = b.vy = b.qx = b.qy = b.ws = 0;
+        return false;
+    }
+    return true;
+}
+
+// 한 프레임 진행. 공이 하나라도 움직이면 true. fx가 있으면 효과음 호출
+function stepWorld(balls, log, fx) {
+    let top = 0;
+    for (let i = 0; i < balls.length; i++) {
+        const b = balls[i], s = Math.abs(b.vx) + Math.abs(b.vy);
+        if (s > top) top = s;
+    }
+    const n = Math.max(2, Math.ceil(top / 6));
+    const inv = 1 / n;
+    for (let st = 0; st < n; st++) {
+        for (let i = 0; i < balls.length; i++) {
+            const b = balls[i];
+            b.x += b.vx * inv; b.y += b.vy * inv;
+            let hit = false;
+            if (b.x < MIN_X) { b.x = MIN_X; hit = cushionBounce(b, -1, 0, fx) || hit; }
+            else if (b.x > MAX_X) { b.x = MAX_X; hit = cushionBounce(b, 1, 0, fx) || hit; }
+            if (b.y < MIN_Y) { b.y = MIN_Y; hit = cushionBounce(b, 0, -1, fx) || hit; }
+            else if (b.y > MAX_Y) { b.y = MAX_Y; hit = cushionBounce(b, 0, 1, fx) || hit; }
+            if (hit && log && i === log.cueIdx && !log.done) {
+                log.cushions++;
+                if (log.marks) log.marks.push({ t: 'c', x: b.x, y: b.y, n: log.cushions });
+            }
+        }
+        for (let i = 0; i < balls.length; i++) {
+            for (let j = i + 1; j < balls.length; j++) {
+                const a = balls[i], b = balls[j];
+                const dx = b.x - a.x, dy = b.y - a.y, d2 = dx * dx + dy * dy;
+                if (d2 >= 4 * BR * BR || d2 === 0) continue;
+                const dist = Math.sqrt(d2), nx = dx / dist, ny = dy / dist;
+                const ov = (2 * BR - dist) * 0.5;
+                a.x -= nx * ov; a.y -= ny * ov; b.x += nx * ov; b.y += ny * ov;
+                const along = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+                if (along < 0) {
+                    const imp = -(1 + E_BALL) * along * 0.5;
+                    a.vx -= imp * nx; a.vy -= imp * ny; b.vx += imp * nx; b.vy += imp * ny;
+                    a.ws *= 0.8; b.ws *= 0.8;
+                    if (fx) fx.clack(-along);
+                    if (log && !log.done && (i === log.cueIdx || j === log.cueIdx)) {
+                        const other = i === log.cueIdx ? j : i;
+                        if (log.hits.indexOf(other) < 0) {
+                            log.hits.push(other);
+                            if (log.marks) log.marks.push({ t: 'b', x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, n: log.hits.length });
+                            if (log.hits.length === 2) { log.cushAtSecond = log.cushions; log.done = true; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let moving = false;
+    for (let i = 0; i < balls.length; i++) if (frameFriction(balls[i])) moving = true;
+    return moving;
+}
+
+// 득점 판정: 쿠션 3회 이상 + 두 목적구 접촉
+function judge(log, requireRed) {
+    if (log.hits.length === 0) return { ok: false, reason: '아무 공도 맞히지 못했습니다.' };
+    if (requireRed && log.hits[0] !== 2) return { ok: false, reason: '첫 샷은 빨간 공을 먼저 맞혀야 합니다.' };
+    if (log.hits.length < 2) return { ok: false, reason: `두 번째 공을 맞히지 못했습니다. (쿠션 ${log.cushions}회)` };
+    if (log.cushAtSecond < 3) return { ok: false, reason: `쿠션 ${log.cushAtSecond}회만 접촉해 3쿠션에 못 미칩니다.` };
+    return { ok: true, cushions: log.cushAtSecond };
+}
+
+// ==========================================
+// 2. AI 계산 (실제 물리를 미리 시뮬레이션)
+// ==========================================
+const AI_LEVELS = [
+    null,
+    { name: '입문',     sims: 200,  maxOff: 0.0,  sA: 0.0150, sP: 0.12,  sS: 0.10,  robustK: 0,  trials: 0,  leaveK: 0, leaveN: 0 },
+    { name: '아마추어', sims: 700,  maxOff: 0.25, sA: 0.0075, sP: 0.08,  sS: 0.07,  robustK: 4,  trials: 4,  leaveK: 0, leaveN: 0 },
+    { name: '고수',     sims: 2000, maxOff: 0.45, sA: 0.0038, sP: 0.05,  sS: 0.04,  robustK: 8,  trials: 6,  leaveK: 0, leaveN: 30 },
+    { name: '프로',     sims: 3000, maxOff: 0.55, sA: 0.0028, sP: 0.04,  sS: 0.035, robustK: 10, trials: 6,  leaveK: 3, leaveN: 50 },
+    { name: '챔피언',   sims: 6000, maxOff: OFFSET_MAX, sA: 0.0011, sP: 0.02, sS: 0.018, robustK: 16, trials: 8, leaveK: 4, leaveN: 80 }
+];
+
+const simBalls = [0, 1, 2].map(i => makeBall(BALL_SPECS[i], 0, 0));
+let _ly = 0;
+const needYield = () => performance.now() - _ly > 9;
+
+function randGauss() {
+    let u = 0, v = 0;
+    while (!u) u = Math.random();
+    while (!v) v = Math.random();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+// layout: [{x,y} x3]. keepLayout=true면 공이 모두 멈출 때까지 진행
+function simulate(layout, cueIdx, shot, requireRed, keepLayout) {
+    for (let i = 0; i < 3; i++) {
+        const b = simBalls[i];
+        b.x = layout[i].x; b.y = layout[i].y; b.vx = b.vy = b.qx = b.qy = b.ws = 0;
+    }
+    const log = newLog(cueIdx, false);
+    launchCue(simBalls[cueIdx], shot.angle, shot.power * MAX_SPEED, shot.side, shot.height);
+    let f = 0;
+    while (f < MAX_FRAMES && (keepLayout || !log.done) && stepWorld(simBalls, log, null)) {
+        f++;
+        if (!keepLayout && requireRed && log.hits.length && log.hits[0] !== 2) break;
+    }
+    return { ok: judge(log, requireRed).ok, log };
+}
+
+function finalLayout(layout, cueIdx, shot) {
+    simulate(layout, cueIdx, shot, false, true);
+    return simBalls.map(b => ({ x: b.x, y: b.y }));
+}
+
+function randomSpin(maxOff) {
+    if (maxOff <= 0 || Math.random() < 0.25) return [0, 0];
+    const r = Math.sqrt(Math.random()) * maxOff, a = Math.random() * Math.PI * 2;
+    return [Math.cos(a) * r, Math.sin(a) * r];
+}
+
+// 쿠션 반사를 펼친(unfold) 상 좌표를 겨냥하면 쿠션 경로가 됨
+function randomShot(layout, cueIdx, cfg) {
+    const cue = layout[cueIdx];
+    let angle;
+    if (Math.random() < 0.6) {
+        const others = [0, 1, 2].filter(i => i !== cueIdx);
+        const T = layout[others[Math.random() < 0.5 ? 0 : 1]];
+        const k = ((Math.random() * 7) | 0) - 3, m = ((Math.random() * 5) | 0) - 2;
+        const Wc = MAX_X - MIN_X, Hc = MAX_Y - MIN_Y;
+        const u = T.x - MIN_X, w = T.y - MIN_Y;
+        const ix = MIN_X + ((k & 1) ? (k + 1) * Wc - u : k * Wc + u);
+        const iy = MIN_Y + ((m & 1) ? (m + 1) * Hc - w : m * Hc + w);
+        angle = Math.atan2(iy - cue.y, ix - cue.x) + randGauss() * 0.012;
+    } else angle = Math.random() * Math.PI * 2;
+    const [side, height] = randomSpin(cfg.maxOff);
+    return { angle, power: 0.18 + 0.82 * Math.random(), side, height };
+}
+
+function mutate(s, cfg, k) {
+    let side = s.side, height = s.height;
+    if (cfg.maxOff > 0) {
+        side += randGauss() * 0.05 * k; height += randGauss() * 0.05 * k;
+        const r = Math.hypot(side, height);
+        if (r > cfg.maxOff) { side *= cfg.maxOff / r; height *= cfg.maxOff / r; }
+    }
+    return { angle: s.angle + randGauss() * 0.003 * k, power: clamp(s.power + randGauss() * 0.05 * k, 0.1, 1), side, height };
+}
+
+// 실제 발사 시 생기는 손 떨림(오차)
+function applyNoise(s, cfg) {
+    let side = s.side, height = s.height;
+    if (cfg.maxOff > 0) {
+        side += randGauss() * cfg.sS; height += randGauss() * cfg.sS;
+        const r = Math.hypot(side, height);
+        if (r > OFFSET_MAX) { side *= OFFSET_MAX / r; height *= OFFSET_MAX / r; }
+    }
+    return { angle: s.angle + randGauss() * cfg.sA, power: clamp(s.power * (1 + randGauss() * cfg.sP), 0.05, 1), side, height };
+}
+
+// 성공 구간의 가운데 각도로 보정 (오차에 강한 샷)
+function centerShot(layout, cueIdx, shot, requireRed) {
+    const step = 0.0005, maxN = 24;
+    let l = 0, r = 0;
+    for (let i = 1; i <= maxN; i++) {
+        if (simulate(layout, cueIdx, { ...shot, angle: shot.angle + i * step }, requireRed, false).ok) r = i; else break;
+    }
+    for (let i = 1; i <= maxN; i++) {
+        if (simulate(layout, cueIdx, { ...shot, angle: shot.angle - i * step }, requireRed, false).ok) l = i; else break;
+    }
+    return { shot: { ...shot, angle: shot.angle + (r - l) / 2 * step }, width: (l + r + 1) * step };
+}
+
+function* easeGen(layout, cueIdx, n, requireRed) {
+    let ok = 0;
+    const cfg = AI_LEVELS[5];
+    for (let i = 0; i < n; i++) {
+        if (simulate(layout, cueIdx, randomShot(layout, cueIdx, cfg), requireRed, false).ok) ok++;
+        if (needYield()) { yield; _ly = performance.now(); }
+    }
+    return ok / n;
+}
+
+function shuffle(a) {
+    for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+}
+
+// 샷 계획 (제너레이터: UI가 멈추지 않도록 중간중간 양보)
+function* planAIShot(layout, cueIdx, lv, requireRed, noNoise) {
+    const cfg = AI_LEVELS[lv];
+    const succ = [], fails = [];
+    _ly = performance.now();
+    const sample = (shot) => {
+        const r = simulate(layout, cueIdx, shot, requireRed, false);
+        if (r.ok) succ.push(shot);
+        else if (fails.length < 80 && r.log.hits.length >= 1) fails.push(shot);
+    };
+    let done = 0;
+    const phaseA = Math.floor(cfg.sims * 0.55);
+    while (done < phaseA) {
+        sample(randomShot(layout, cueIdx, cfg)); done++;
+        if (needYield()) { yield; _ly = performance.now(); }
+    }
+    while (done < cfg.sims) {
+        const shot = succ.length
+            ? mutate(succ[(Math.random() * succ.length) | 0], cfg, Math.random() < 0.5 ? 1 : 0.3)
+            : randomShot(layout, cueIdx, cfg);
+        sample(shot); done++;
+        if (needYield()) { yield; _ly = performance.now(); }
+    }
+    // 득점 경로를 못 찾았으면 높은 단계는 더 찾아봄
+    let extra = lv >= 4 ? Math.floor(cfg.sims * 0.5) : 0;
+    while (!succ.length && extra-- > 0) {
+        sample(randomShot(layout, cueIdx, cfg));
+        if (needYield()) { yield; _ly = performance.now(); }
+    }
+
+    if (succ.length) {
+        let pick;
+        if (cfg.robustK === 0) {
+            pick = succ[(Math.random() * succ.length) | 0];
+        } else {
+            const cands = shuffle(succ.slice()).slice(0, cfg.robustK);
+            const scored = [];
+            for (const s of cands) {
+                const c = centerShot(layout, cueIdx, s, requireRed);
+                let ok = 0;
+                for (let t = 0; t < cfg.trials; t++) if (simulate(layout, cueIdx, applyNoise(c.shot, cfg), requireRed, false).ok) ok++;
+                scored.push({ shot: c.shot, p: ok / cfg.trials, width: c.width });
+                if (needYield()) { yield; _ly = performance.now(); }
+            }
+            scored.sort((a, b) => b.p - a.p || b.width - a.width);
+            pick = scored[0].shot;
+            // 높은 단계: 득점 후 다음 샷이 쉬운 배치를 남기는 후보를 선호
+            if (cfg.leaveK > 0) {
+                const top = scored.filter(x => x.p >= scored[0].p * 0.85).slice(0, cfg.leaveK);
+                if (top.length > 1) {
+                    let best = -1;
+                    for (const t of top) {
+                        const lay = finalLayout(layout, cueIdx, t.shot);
+                        const ease = yield* easeGen(lay, cueIdx, cfg.leaveN, false);
+                        const val = t.p * (1 + 8 * ease);
+                        if (val > best) { best = val; pick = t.shot; }
+                    }
+                }
+            }
+        }
+        return noNoise ? pick : applyNoise(pick, cfg);
+    }
+
+    // 득점 불가: 안전 플레이 (상대가 치기 어려운 배치를 남김)
+    const pool = fails.length ? fails : [randomShot(layout, cueIdx, cfg)];
+    let chosen = pool[(Math.random() * pool.length) | 0];
+    if (cfg.leaveN > 0 && pool.length > 1) {
+        const opp = cueIdx === 0 ? 1 : 0;
+        let bestEase = Infinity;
+        for (const s of shuffle(pool.slice()).slice(0, 8)) {
+            const lay = finalLayout(layout, cueIdx, s);
+            const ease = yield* easeGen(lay, opp, cfg.leaveN, false);
+            if (ease < bestEase) { bestEase = ease; chosen = s; }
+        }
+    }
+    return noNoise ? chosen : applyNoise(chosen, cfg);
+}
+// 샷의 수구 경로를 기록 (힌트 표시용)
+function traceShot(layout, cueIdx, shot, requireRed) {
+    const balls = layout.map((p, i) => makeBall(BALL_SPECS[i], p.x, p.y));
+    const log = newLog(cueIdx, true);
+    launchCue(balls[cueIdx], shot.angle, shot.power * MAX_SPEED, shot.side, shot.height);
+    const pts = [{ x: balls[cueIdx].x, y: balls[cueIdx].y }];
+    let f = 0;
+    while (f < MAX_FRAMES && stepWorld(balls, log, null)) {
+        f++;
+        const c = balls[cueIdx], l = pts[pts.length - 1];
+        if (Math.hypot(c.x - l.x, c.y - l.y) > 6) pts.push({ x: c.x, y: c.y });
+        if (log.done) break;
+    }
+    const c = balls[cueIdx]; pts.push({ x: c.x, y: c.y });
+    const res = judge(log, requireRed);
+    return { shot, pts, marks: log.marks, ok: res.ok, cushions: res.cushions || 0 };
+}
+// ==PHYSICS_END==
+
+        // ==========================================
+        // 3. 게임 상태
+        // ==========================================
+        let setupTarget = 20, setupLevel = 3, setupFirst = 'me';
+
+        const state = {
+            phase: 'SETUP',            // SETUP | AIM | AI_THINK | MOVING | GAME_OVER
+            players: [], turn: 0, starter: 0, target: 20, equalize: true, pending: null,
+            opening: true, balls: [], shotLog: null, trail: [], marks: [], trailEnd: 0, lastAim: 0,
+            aim: { angle: 0, power: 0.5, padX: 0, padY: 0, side: 0, height: 0, dragging: false },
+            aiShot: null, assist: true, showTrail: false, hintOn: false, hint: null, hintToken: 0, token: 0, aiTimer: null
+        };
+
+        const canvas = document.getElementById('billiard-canvas');
+        const ctx = canvas.getContext('2d');
+
+        const LEVEL_DESC = {
+            1: '입문: 회전 없이 단순한 경로만 계산하고 샷이 자주 빗나갑니다.',
+            2: '아마추어: 간단한 쿠션 경로를 찾지만 정확도가 낮습니다.',
+            3: '고수: 회전을 쓰고 오차에 강한 샷을 고릅니다. 가끔 연속 득점을 합니다.',
+            4: '프로: 수천 개 경로를 계산하고 매우 정밀합니다. 실패해도 어려운 배치를 남깁니다.',
+            5: '챔피언: 거의 모든 경로를 계산하고 오차가 아주 작아 연속 득점이 잦습니다. 상당히 강합니다.'
+        };
+
+        // ==========================================
+        // 4. 설정 UI
+        // ==========================================
+        function markSel(cls, v) {
+            document.querySelectorAll('.' + cls).forEach(b => b.classList.toggle('sel-on', b.dataset.v === String(v)));
+        }
+        function setTarget(v, soft) {
+            let n = Math.round(Number(v));
+            if (!(n >= 1)) { if (soft) return; n = 20; }
+            n = Math.min(100, n);
+            setupTarget = n;
+            if (!soft) document.getElementById('target-input').value = n;
+            document.getElementById('target-label').textContent = n;
+            markSel('tgt-btn', n);
+        }
+        function setLevel(l) {
+            setupLevel = l; markSel('lv-btn', l);
+            document.getElementById('level-desc').textContent = LEVEL_DESC[l];
+        }
+        function setFirst(f) { setupFirst = f; markSel('first-btn', f); }
+
+        function openSetupModal() {
+            state.token++;
+            clearTimeout(state.aiTimer);
+            clearHint();
+            state.phase = 'SETUP';
+            const w = document.getElementById('win-modal'); w.classList.add('hidden'); w.classList.remove('flex');
+            const s = document.getElementById('setup-modal'); s.classList.remove('hidden'); s.classList.add('flex');
+        }
+        function toggleRulesModal(show) {
+            const m = document.getElementById('rules-modal');
+            m.classList.toggle('hidden', !show); m.classList.toggle('flex', show);
+        }
+        function toggleAssist() {
+            state.assist = !state.assist;
+            document.getElementById('btn-assist').textContent = state.assist ? '📐 보조선 ON' : '📐 보조선 OFF';
+        }
+
+        function toggleTrail() {
+            state.showTrail = !state.showTrail;
+            document.getElementById('btn-trail').textContent = state.showTrail ? '〰️ 경로선 ON' : '〰️ 경로선 OFF';
+        }
+
+        function updateHintButtons(mode) {
+            const b = document.getElementById('btn-hint'), a = document.getElementById('btn-hint-apply');
+            b.textContent = !state.hintOn ? '💡 힌트 OFF' : (mode === 'calc' ? '💡 계산 중…' : '💡 힌트 ON');
+            a.classList.toggle('hidden', !(state.hintOn && mode === 'ready'));
+        }
+        function clearHint() {
+            state.hintToken++;
+            state.hint = null;
+            updateHintButtons('idle');
+        }
+        function toggleHint() {
+            state.hintOn = !state.hintOn;
+            if (state.hintOn) { if (canHumanAct()) computeHint(); else updateHintButtons('idle'); }
+            else clearHint();
+        }
+        function computeHint() {
+            if (!state.hintOn || !canHumanAct()) return;
+            const myToken = ++state.hintToken;
+            state.hint = null;
+            updateHintButtons('calc');
+            const p = activePlayer();
+            const layout = state.balls.map(b => ({ x: b.x, y: b.y }));
+            const opening = state.opening;
+            const gen = planAIShot(layout, p.ballIdx, 4, opening, true);
+            const tick = () => {
+                if (myToken !== state.hintToken || !state.hintOn || !canHumanAct()) return;
+                const r = gen.next();
+                if (!r.done) { setTimeout(tick, 2); return; }
+                const tr = traceShot(layout, p.ballIdx, r.value, opening);
+                state.hint = tr;
+                updateHintButtons('ready');
+                setBanner(tr.ok
+                    ? `💡 힌트: ${tr.cushions}쿠션 득점 경로입니다. '힌트 적용'을 누르면 각도·파워·당점이 설정됩니다.`
+                    : '💡 득점 경로를 찾지 못했습니다. 보라색 경로는 상대가 치기 어렵게 남기는 안전 플레이입니다.');
+            };
+            setTimeout(tick, 30);
+        }
+        function applyHint() {
+            if (!state.hint || !canHumanAct()) return;
+            const s = state.hint.shot;
+            state.aim.angle = s.angle; state.aim.side = s.side; state.aim.height = s.height;
+            setPower(s.power); setSpinDisplay(s.side, s.height); updateAngleDisplay();
+        }
+
+        function startMatch() {
+            const s = document.getElementById('setup-modal'); s.classList.add('hidden'); s.classList.remove('flex');
+            state.token++;
+            clearTimeout(state.aiTimer);
+            state.target = setupTarget;
+            state.equalize = document.getElementById('equalize-input').checked;
+            state.pending = null;
+            const mk = (idx, name, isHuman) => ({ idx, name, isHuman, level: setupLevel, ballIdx: 0, score: 0, innings: 0, run: 0, highRun: 0, shots: 0, hits: 0 });
+            state.players = [mk(0, '나 (플레이어)', true), mk(1, `AI Lv.${setupLevel} ${AI_LEVELS[setupLevel].name}`, false)];
+            state.starter = setupFirst === 'me' ? 0 : setupFirst === 'ai' ? 1 : (Math.random() < 0.5 ? 0 : 1);
+            state.players[state.starter].ballIdx = 0;
+            state.players[1 - state.starter].ballIdx = 1;
+            state.turn = state.starter;
+            state.players[state.turn].innings = 1;
+            state.opening = true;
+            state.trail = []; state.marks = []; state.shotLog = null; state.aiShot = null;
+            initBalls();
+            resizeCanvas();
+            musicStart();
+            beginTurn();
+            const p = state.players[state.turn];
+            setBanner(`${p.name} 선공 (흰 공) · 첫 샷은 빨간 공을 먼저 맞혀야 합니다. 목표 ${state.target}점.`);
+        }
+
+        function initBalls() {
+            const lay = openingLayout();
+            state.balls = lay.map((p, i) => makeBall(BALL_SPECS[i], p.x, p.y));
+        }
+
+        // ==========================================
+        // 5. 턴 진행
+        // ==========================================
+        function activePlayer() { return state.players[state.turn] || null; }
+
+        function beginTurn() {
+            const p = activePlayer();
+            state.aiShot = null;
+            if (p.isHuman) {
+                state.phase = 'AIM';
+                resetSpin();
+                setDefaultAim();
+                clearHint();
+                if (state.hintOn) computeHint();
+            } else {
+                clearHint();
+                state.phase = 'AI_THINK';
+                startAIThink();
+            }
+            renderScoreboard();
+        }
+
+        function switchTurn() {
+            state.turn = 1 - state.turn;
+            activePlayer().innings++;
+            beginTurn();
+        }
+
+        function setDefaultAim() {
+            const p = activePlayer(), cue = state.balls[p.ballIdx];
+            let best = null, bd = Infinity;
+            state.balls.forEach((b, i) => {
+                if (i === p.ballIdx) return;
+                if (state.opening && i !== 2) return;
+                const d = Math.hypot(b.x - cue.x, b.y - cue.y);
+                if (d < bd) { bd = d; best = b; }
+            });
+            if (best) state.aim.angle = Math.atan2(best.y - cue.y, best.x - cue.x);
+            updateAngleDisplay();
+        }
+
+        function startAIThink() {
+            const p = activePlayer();
+            const myToken = ++state.token;
+            setBanner(`${p.name} 생각 중`, 'normal', true);
+            const layout = state.balls.map(b => ({ x: b.x, y: b.y }));
+            const gen = planAIShot(layout, p.ballIdx, p.level, state.opening);
+            const tick = () => {
+                if (myToken !== state.token || state.phase !== 'AI_THINK') return;
+                const r = gen.next();
+                if (!r.done) { state.aiTimer = setTimeout(tick, 2); return; }
+                state.aiShot = r.value;
+                setSpinDisplay(r.value.side, r.value.height);
+                setPowerDisplay(r.value.power);
+                setBanner(`${p.name}이(가) 샷을 준비합니다.`);
+                state.aiTimer = setTimeout(() => {
+                    if (myToken !== state.token || state.phase !== 'AI_THINK' || !state.aiShot) return;
+                    const s = state.aiShot; state.aiShot = null;
+                    shootCueBall(s.angle, s.power, s.side, s.height);
+                }, 1100);
+            };
+            state.aiTimer = setTimeout(tick, 400);
+        }
+
+        function shootCueBall(angle, power, side, height) {
+            if (state.phase === 'MOVING' || state.phase === 'GAME_OVER' || state.phase === 'SETUP') return;
+            const p = activePlayer();
+            const cue = state.balls[p.ballIdx];
+            state.lastAim = angle;
+            clearHint();
+            launchCue(cue, angle, power * MAX_SPEED, side, height);
+            state.shotLog = newLog(p.ballIdx, true);
+            state.marks = state.shotLog.marks;
+            state.trail = [{ x: cue.x, y: cue.y }];
+            state.trailEnd = 0;
+            sfxCue(power);
+            state.phase = 'MOVING';
+            renderScoreboard();
+            setBanner('');
+        }
+
+        function canHumanAct() {
+            const p = activePlayer();
+            return !!p && p.isHuman && state.phase === 'AIM';
+        }
+        function shootWithCurrentAim() {
+            if (!canHumanAct()) return;
+            shootCueBall(state.aim.angle, state.aim.power, state.aim.side, state.aim.height);
+        }
+
+        const FX = { clack: v => sfxClack(v), cushion: v => sfxCushion(v) };
+
+        function updatePhysics() {
+            if (state.phase !== 'MOVING') return;
+            const moving = stepWorld(state.balls, state.shotLog, FX);
+            const cue = state.balls[state.shotLog.cueIdx];
+            const last = state.trail[state.trail.length - 1];
+            if (!last || Math.hypot(cue.x - last.x, cue.y - last.y) > 6) state.trail.push({ x: cue.x, y: cue.y });
+            if (!moving) evaluateShot();
+        }
+
+        function evaluateShot() {
+            const actor = activePlayer();
+            const res = judge(state.shotLog, state.opening);
+            state.opening = false;
+            actor.shots++;
+            const cue = state.balls[state.shotLog.cueIdx];
+            state.trail.push({ x: cue.x, y: cue.y });
+            state.trailEnd = performance.now();
+
+            if (res.ok) {
+                actor.hits++; actor.score++; actor.run++;
+                actor.highRun = Math.max(actor.highRun, actor.run);
+                if (actor.score >= state.target) { onTargetReached(actor, res); return; }
+                beginTurn();
+                setBanner(`🔥 ${actor.name} 득점! ${res.cushions}쿠션 · ${actor.score}/${state.target}점${actor.run > 1 ? ` (${actor.run}연속)` : ''}${actor.isHuman ? ' · 계속 치세요.' : ''}`, 'success');
+                return;
+            }
+            actor.run = 0;
+            if (state.pending && actor !== state.pending) {
+                declareResult(state.pending, `${actor.name}의 마지막 이닝이 실패로 끝났습니다. (${res.reason})`);
+                return;
+            }
+            switchTurn();
+            const next = activePlayer();
+            setBanner(`❌ ${actor.name}: ${res.reason} → ${next.name} 차례`, 'foul');
+        }
+
+        function onTargetReached(actor, res) {
+            if (state.pending && actor !== state.pending) {
+                declareResult(null, `${state.pending.name}와 ${actor.name} 모두 ${state.target}점에 도달했습니다.`);
+                return;
+            }
+            if (state.equalize && actor.idx === state.starter && !state.pending) {
+                state.pending = actor;
+                actor.run = 0;
+                switchTurn();
+                setBanner(`🏁 ${actor.name} ${state.target}점 도달! ${activePlayer().name}에게 마지막 동점 이닝이 주어집니다.`, 'success');
+                return;
+            }
+            declareResult(actor, `${actor.name}이(가) ${state.target}점을 먼저 달성했습니다.`);
+        }
+
+        function declareResult(winner, text) {
+            state.phase = 'GAME_OVER';
+            renderScoreboard();
+            setBanner(text, 'success');
+            musicEnd(winner ? winner.isHuman : false, !winner);
+            document.getElementById('win-title').textContent =
+                !winner ? '🤝 무승부' : (winner.isHuman ? '🎉 승리!' : `🏆 ${winner.name} 승리`);
+            document.getElementById('win-subtitle').textContent = text;
+            document.getElementById('win-stats').innerHTML = state.players.map(p => {
+                const avg = p.innings ? (p.score / p.innings).toFixed(3) : '0.000';
+                const rate = p.shots ? Math.round(p.hits / p.shots * 100) : 0;
+                const ring = winner === p ? 'ring-2 ring-amber-300' : '';
+                return `<div class="bg-white/5 border border-white/15 rounded-xl p-3 text-left ${ring}">
+                    <div class="font-black ${p.isHuman ? 'text-amber-300' : 'text-sky-300'} mb-1 truncate">${winner === p ? '🏆 ' : ''}${p.name}</div>
+                    <div class="text-2xl font-black">${p.score}<span class="text-xs text-gray-400"> / ${state.target}</span></div>
+                    <div class="text-gray-300 mt-1 leading-relaxed">이닝 ${p.innings} · 평균 ${avg}<br>최고 연속 ${p.highRun}<br>성공률 ${rate}% (${p.hits}/${p.shots})</div>
+                </div>`;
+            }).join('');
+            const m = document.getElementById('win-modal'); m.classList.remove('hidden'); m.classList.add('flex');
+        }
+
+        // ==========================================
+        // 6. 스코어보드 / UI 동기화
+        // ==========================================
+        function renderScoreboard() {
+            const el = document.getElementById('scoreboard');
+            if (!state.players.length) { el.innerHTML = ''; return; }
+            const card = (p) => {
+                const active = state.turn === p.idx && state.phase !== 'GAME_OVER' && state.phase !== 'SETUP';
+                const ball = BALL_SPECS[p.ballIdx];
+                const pct = Math.min(100, p.score / state.target * 100);
+                const avg = p.innings ? (p.score / p.innings).toFixed(3) : '0.000';
+                const badge = active ? (p.isHuman ? '내 차례' : 'AI 차례') : '';
+                const fin = state.pending === p ? '<span class="text-[10px] bg-emerald-600 text-white font-black px-1.5 py-0.5 rounded-full">목표 도달</span>' : '';
+                return `<div class="bg-black/55 border-2 ${active ? 'border-amber-400 bg-emerald-950/70 shadow-lg' : 'border-white/15'} rounded-xl px-2.5 py-1.5 transition">
+                    <div class="flex items-center justify-between gap-1">
+                        <div class="flex items-center gap-1.5 min-w-0">
+                            <span class="w-4 h-4 rounded-full shrink-0" style="background:${ball.color};border:2px solid ${ball.stroke}"></span>
+                            <span class="text-xs md:text-sm font-black ${p.isHuman ? 'text-amber-300' : 'text-sky-300'} truncate">${p.name}</span>
+                            ${badge ? `<span class="text-[10px] bg-amber-500 text-slate-950 font-black px-1.5 py-0.5 rounded-full shrink-0">${badge}</span>` : ''}${fin}
+                        </div>
+                    </div>
+                    <div class="flex items-end justify-between gap-2">
+                        <div class="text-3xl md:text-4xl font-black leading-none" style="font-variant-numeric:tabular-nums">${p.score}<span class="text-xs text-gray-400 font-bold"> / ${state.target}</span></div>
+                        <div class="sb-stats text-right text-[10px] md:text-[11px] text-gray-300 leading-tight">이닝 ${p.innings} · 평균 ${avg}<br>최고연속 ${p.highRun} · 현재 ${p.run}</div>
+                    </div>
+                    <div class="sb-bar mt-1 h-1.5 rounded-full bg-white/10 overflow-hidden"><div class="h-full bg-gradient-to-r from-emerald-400 to-amber-300" style="width:${pct}%"></div></div>
+                </div>`;
+            };
+            const inning = Math.max(...state.players.map(p => p.innings));
+            el.innerHTML = card(state.players[0]) +
+                `<div class="flex flex-col items-center justify-center px-2 md:px-4 bg-black/45 border border-white/15 rounded-xl text-center">
+                    <span class="text-[10px] text-gray-400 font-bold">목표</span>
+                    <span class="text-xl md:text-2xl font-black text-amber-300 leading-none">${state.target}점</span>
+                    <span class="text-[10px] md:text-xs text-gray-300 font-bold mt-0.5">${inning}이닝</span>
+                </div>` + card(state.players[1]);
+            const can = canHumanAct();
+            document.querySelectorAll('.ang-btn').forEach(b => b.disabled = !can);
+            document.getElementById('btn-shoot-now').disabled = !can;
+        }
+
+        let bannerTimer = null;
+        function setBanner(text, type = 'normal', thinking = false) {
+            const el = document.getElementById('status-banner');
+            clearTimeout(bannerTimer);
+            if (!text || text.indexOf('진행 중') >= 0) { el.style.opacity = 0; return; }
+            el.textContent = text;
+            const tone = type === 'foul' ? 'bg-rose-950/90 border border-rose-400 text-rose-200'
+                : type === 'success' ? 'bg-emerald-950/90 border border-emerald-400 text-emerald-200'
+                : 'bg-black/80 border border-amber-400/60 text-amber-300';
+            el.className = 'rounded-2xl px-4 py-2.5 text-center text-sm md:text-lg font-black shadow-2xl backdrop-blur-sm ' + tone + (thinking ? ' think-dot' : '');
+            el.style.opacity = 1;
+            if (!thinking) bannerTimer = setTimeout(() => { el.style.opacity = 0; }, type === 'normal' ? 2200 : 3200);
+        }
+
+        function setPower(r) {
+            state.aim.power = clamp(r, 0.05, 1);
+            setPowerDisplay(state.aim.power);
+        }
+        function setPowerDisplay(r) {
+            const pct = Math.round(r * 100);
+            document.getElementById('power-slider').value = pct;
+            document.getElementById('power-text').textContent = pct + '%';
+        }
+        function fmtAngle(rad) {
+            let d = rad * 180 / Math.PI;
+            while (d > 180) d -= 360;
+            while (d <= -180) d += 360;
+            return d.toFixed(1);
+        }
+        function updateAngleDisplay() { document.getElementById('angle-text').textContent = fmtAngle(state.aim.angle) + '°'; }
+        function adjustAimAngle(deg) {
+            if (!canHumanAct()) return;
+            state.aim.angle += deg * Math.PI / 180;
+            updateAngleDisplay();
+        }
+
+        // 당점 다이얼
+        const spinPad = document.getElementById('spin-pad');
+        const spinDot = document.getElementById('spin-dot');
+        const spinLabel = document.getElementById('spin-label');
+        let spinDragging = false;
+
+        function spinText(side, height) {
+            if (Math.abs(side) < 0.04 && Math.abs(height) < 0.04) return '정중앙 (무회전)';
+            const v = height > 0.04 ? '밀어치기' : (height < -0.04 ? '끌어치기' : '');
+            const h = side > 0.04 ? '우회전' : (side < -0.04 ? '좌회전' : '');
+            return [v, h].filter(Boolean).join(' · ');
+        }
+        function setSpinDisplay(side, height) {
+            const px = side / OFFSET_MAX * 0.82, py = -height / OFFSET_MAX * 0.82;
+            spinDot.style.left = (50 + px * 45) + '%';
+            spinDot.style.top = (50 + py * 45) + '%';
+            spinLabel.textContent = spinText(side, height);
+        }
+        function updateSpinFromEvent(e) {
+            if (!canHumanAct()) return;
+            const rect = spinPad.getBoundingClientRect();
+            const cx = rect.width / 2, cy = rect.height / 2;
+            let dx = (e.clientX - rect.left - cx) / cx, dy = (e.clientY - rect.top - cy) / cy;
+            const d = Math.hypot(dx, dy);
+            if (d > 0.82) { dx = dx / d * 0.82; dy = dy / d * 0.82; }
+            if (Math.abs(dx) < 0.08) dx = 0;
+            if (Math.abs(dy) < 0.08) dy = 0;
+            state.aim.side = dx / 0.82 * OFFSET_MAX;
+            state.aim.height = -dy / 0.82 * OFFSET_MAX;
+            setSpinDisplay(state.aim.side, state.aim.height);
+        }
+        function resetSpin() {
+            state.aim.side = 0; state.aim.height = 0;
+            setSpinDisplay(0, 0);
+        }
+        spinPad.addEventListener('pointerdown', e => { spinDragging = true; updateSpinFromEvent(e); });
+        window.addEventListener('pointermove', e => { if (spinDragging) updateSpinFromEvent(e); });
+        window.addEventListener('pointerup', () => { spinDragging = false; });
+
+        // ==========================================
+        // 7. 캔버스 입력 / 크기
+        // ==========================================
+        let portrait = false;
+        function resizeCanvas() {
+            const wrap = document.getElementById('table-wrapper');
+            const maxW = wrap.clientWidth - 4, maxH = wrap.clientHeight - 4;
+            if (maxW < 50 || maxH < 50) return;
+            portrait = window.innerHeight > window.innerWidth;
+            const AW = portrait ? LH : LW, AH = portrait ? LW : LH;
+            let w = maxW, h = w * AH / AW;
+            if (h > maxH) { h = maxH; w = h * AW / AH; }
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            canvas.style.width = Math.floor(w) + 'px';
+            canvas.style.height = Math.floor(h) + 'px';
+            canvas.width = Math.floor(w * dpr);
+            canvas.height = Math.floor(h * dpr);
+        }
+        function toTable(clientX, clientY) {
+            const r = canvas.getBoundingClientRect();
+            if (portrait) {
+                const X = (clientX - r.left) * LH / r.width, Y = (clientY - r.top) * LW / r.height;
+                return { x: LW - Y, y: X };
+            }
+            return { x: (clientX - r.left) * LW / r.width, y: (clientY - r.top) * LH / r.height };
+        }
+        function aimAt(e) {
+            const pos = toTable(e.clientX, e.clientY);
+            const cue = state.balls[activePlayer().ballIdx];
+            if (Math.hypot(pos.x - cue.x, pos.y - cue.y) > 20) {
+                state.aim.angle = Math.atan2(pos.y - cue.y, pos.x - cue.x);
+                updateAngleDisplay();
+            }
+        }
+        canvas.style.touchAction = 'none';
+        canvas.addEventListener('pointerdown', e => {
+            if (!canHumanAct() || e.button > 0) return;
+            state.aim.dragging = true; canvas.setPointerCapture(e.pointerId); aimAt(e);
+        });
+        canvas.addEventListener('pointermove', e => { if (canHumanAct() && state.aim.dragging) aimAt(e); });
+        const endDrag = () => { state.aim.dragging = false; };
+        canvas.addEventListener('pointerup', endDrag);
+        canvas.addEventListener('pointercancel', endDrag);
+
+        window.addEventListener('keydown', e => {
+            if (e.target.closest && e.target.closest('input[type=number]')) return;
+            if (document.querySelector('#rules-modal.flex')) return;
+            if (!canHumanAct()) return;
+            if (e.code === 'Space') {
+                if (e.repeat || (e.target.closest && e.target.closest('button'))) return;
+                e.preventDefault(); shootWithCurrentAim();
+            } else if (e.code === 'ArrowLeft') { e.preventDefault(); adjustAimAngle(e.shiftKey ? -1 : -0.1); }
+            else if (e.code === 'ArrowRight') { e.preventDefault(); adjustAimAngle(e.shiftKey ? 1 : 0.1); }
+            else if (e.code === 'ArrowUp') { e.preventDefault(); setPower(state.aim.power + 0.05); }
+            else if (e.code === 'ArrowDown') { e.preventDefault(); setPower(state.aim.power - 0.05); }
+        });
+
+        // ==========================================
+        // 8. 효과음 (Web Audio)
+        // ==========================================
+        const sound = { sfx: true, ctx: null, noise: null, last: {} };
+        try { if (JSON.parse(localStorage.getItem('threecushion-sound') || '{}').sfx === false) sound.sfx = false; } catch (e) {}
+        function saveSound() { try { localStorage.setItem('threecushion-sound', JSON.stringify({ sfx: sound.sfx })); } catch (e) {} }
+        function syncSoundButtons() {
+            const a = document.getElementById('btn-sfx');
+            a.textContent = sound.sfx ? '🔊 소리' : '🔇 소리 꺼짐';
+            a.classList.toggle('opacity-50', !sound.sfx);
+        }
+        function toggleSfx() { sound.sfx = !sound.sfx; saveSound(); syncSoundButtons(); if (sound.sfx) sfxClack(30); }
+        function audioCtx() {
+            if (!sound.ctx) {
+                const AC = window.AudioContext || window.webkitAudioContext;
+                if (!AC) return null;
+                try {
+                    sound.ctx = new AC();
+                    const len = Math.floor(sound.ctx.sampleRate * 0.25);
+                    sound.noise = sound.ctx.createBuffer(1, len, sound.ctx.sampleRate);
+                    const d = sound.noise.getChannelData(0);
+                    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+                } catch (e) { sound.ctx = null; return null; }
+            }
+            if (sound.ctx.state === 'suspended') sound.ctx.resume();
+            return sound.ctx;
+        }
+        function blip(vol, o) {
+            const c = audioCtx(); if (!c) return;
+            const t = c.currentTime;
+            const out = c.createGain(); out.gain.value = Math.min(1, vol); out.connect(c.destination);
+            const tone = c.createOscillator(), tg = c.createGain();
+            tone.type = o.type; tone.frequency.setValueAtTime(o.f0, t); tone.frequency.exponentialRampToValueAtTime(o.f1, t + o.dur);
+            tg.gain.setValueAtTime(0.0001, t); tg.gain.exponentialRampToValueAtTime(o.toneVol, t + 0.002); tg.gain.exponentialRampToValueAtTime(0.0001, t + o.dur);
+            tone.connect(tg).connect(out); tone.start(t); tone.stop(t + o.dur + 0.02);
+            const n = c.createBufferSource(), nf = c.createBiquadFilter(), ng = c.createGain();
+            n.buffer = sound.noise; nf.type = o.filter; nf.frequency.value = o.nf;
+            ng.gain.setValueAtTime(o.noiseVol, t); ng.gain.exponentialRampToValueAtTime(0.0001, t + o.noiseDur);
+            n.connect(nf).connect(ng).connect(out); n.start(t); n.stop(t + o.noiseDur + 0.02);
+        }
+        function sfxGate(kind, gap) {
+            const now = performance.now();
+            if (!sound.sfx || now - (sound.last[kind] || 0) < gap) return false;
+            sound.last[kind] = now; return true;
+        }
+        function sfxClack(impact) {
+            if (!sfxGate('clack', 30)) return;
+            const v = Math.min(1, Math.max(0.15, impact / 50)) * 0.85;
+            const j = 1 + (Math.random() - 0.5) * 0.08;
+            blip(v, { type: 'sine', f0: 820 * j, f1: 640 * j, dur: 0.04, toneVol: 0.7, filter: 'bandpass', nf: 750, noiseVol: 0.8, noiseDur: 0.004 });
+            blip(v * 0.45, { type: 'sine', f0: 2800 * j, f1: 2650 * j, dur: 0.06, toneVol: 0.5, filter: 'highpass', nf: 7000, noiseVol: 0.35, noiseDur: 0.006 });
+            blip(v * 0.3, { type: 'sine', f0: 3700 * j, f1: 3550 * j, dur: 0.045, toneVol: 0.5, filter: 'highpass', nf: 9000, noiseVol: 0.1, noiseDur: 0.004 });
+        }
+        function sfxCushion(speed) {
+            if (!sfxGate('cushion', 50)) return;
+            const v = Math.min(1, Math.max(0.12, speed / 60));
+            blip(v, { type: 'sine', f0: 170, f1: 70, dur: 0.14, toneVol: 0.8, filter: 'lowpass', nf: 900, noiseVol: 0.35, noiseDur: 0.08 });
+        }
+        function sfxCue(power) {
+            if (!sfxGate('cue', 80)) return;
+            const v = Math.min(1, Math.max(0.25, power));
+            blip(v, { type: 'square', f0: 1500, f1: 700, dur: 0.045, toneVol: 0.25, filter: 'highpass', nf: 2500, noiseVol: 0.6, noiseDur: 0.025 });
+        }
+        function playMelody(notes, wave, vol, slide) {
+            if (!sound.sfx) return;
+            const c = audioCtx(); if (!c) return;
+            let t = c.currentTime + 0.05;
+            for (const [freq, dur] of notes) {
+                const freqs = (Array.isArray(freq) ? freq : [freq]).filter(Boolean);
+                for (const f of freqs) {
+                    const o = c.createOscillator(), g = c.createGain();
+                    o.type = wave; o.frequency.setValueAtTime(f, t);
+                    if (slide) o.frequency.exponentialRampToValueAtTime(f * slide, t + dur * 0.95);
+                    g.gain.setValueAtTime(0.0001, t);
+                    g.gain.exponentialRampToValueAtTime(vol / Math.sqrt(freqs.length), t + 0.02);
+                    g.gain.exponentialRampToValueAtTime(0.0001, t + dur * 0.95);
+                    o.connect(g).connect(c.destination); o.start(t); o.stop(t + dur);
+                }
+                t += dur;
+            }
+        }
+        const NOTE = { G3: 196, A3: 220, Bb3: 233.08, Ab3: 207.65, C4: 261.63, E4: 329.63, G4: 392, C5: 523.25, E5: 659.25, G5: 783.99, C6: 1046.5, E6: 1318.5 };
+        function musicStart() {
+            playMelody([[NOTE.C5, .09], [NOTE.E5, .09], [NOTE.G5, .09], [NOTE.C6, .09], [[NOTE.G5, NOTE.C6, NOTE.E6], .5]], 'triangle', 0.22);
+        }
+        function musicEnd(win, draw) {
+            if (draw) { playMelody([[NOTE.E5, .25], [NOTE.G5, .25], [[NOTE.C5, NOTE.E5, NOTE.G5], .8]], 'triangle', 0.2); return; }
+            if (win) playMelody([[NOTE.G4, .14], [NOTE.G4, .14], [NOTE.G4, .14], [[NOTE.C5, NOTE.E5, NOTE.G5], .5], [null, .08],
+                [NOTE.G4, .14], [NOTE.C5, .14], [NOTE.E5, .14], [[NOTE.G4, NOTE.C5, NOTE.E5], .2], [[NOTE.C5, NOTE.E5, NOTE.G5, NOTE.C6], 1.0]], 'square', 0.14);
+            else playMelody([[NOTE.Bb3, .4], [NOTE.A3, .4], [NOTE.Ab3, .4], [NOTE.G3, 1.1]], 'sawtooth', 0.12, 0.93);
+        }
+        syncSoundButtons();
+
+        // ==========================================
+        // 9. 렌더링
+        // ==========================================
+        function rr(x, y, w, h, r) {
+            ctx.beginPath(); ctx.moveTo(x + r, y);
+            ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+            ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+        }
+
+        function ftext(t, x, y) {
+            if (!portrait) { ctx.fillText(t, x, y); return; }
+            ctx.save(); ctx.translate(x, y); ctx.rotate(Math.PI / 2); ctx.fillText(t, 0, 0); ctx.restore();
+        }
+
+        function drawTable() {
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            if (portrait) { const k = canvas.width / LH; ctx.setTransform(0, -k, k, 0, 0, LW * k); }
+            else ctx.setTransform(canvas.width / LW, 0, 0, canvas.height / LH, 0, 0);
+
+            // 원목 프레임
+            const wood = ctx.createLinearGradient(0, 0, 0, LH);
+            wood.addColorStop(0, '#6b3716'); wood.addColorStop(0.5, '#4a2410'); wood.addColorStop(1, '#3a1a08');
+            ctx.fillStyle = wood; rr(0, 0, LW, LH, 50); ctx.fill();
+            ctx.strokeStyle = 'rgba(255,220,150,.18)'; ctx.lineWidth = 5; rr(16, 16, LW - 32, LH - 32, 40); ctx.stroke();
+
+            // 쿠션 고무 띠
+            const CB = RAIL - 62;
+            ctx.fillStyle = '#0d3556'; ctx.fillRect(CB, CB, LW - 2 * CB, LH - 2 * CB);
+
+            // 당구천
+            const cloth = ctx.createRadialGradient(LW / 2, LH / 2, 100, LW / 2, LH / 2, LW * 0.62);
+            cloth.addColorStop(0, '#2a78b5'); cloth.addColorStop(1, '#165185');
+            ctx.fillStyle = cloth; ctx.fillRect(RAIL, RAIL, PW, PH);
+            ctx.strokeStyle = 'rgba(0,0,0,.4)'; ctx.lineWidth = 7; ctx.strokeRect(RAIL + 3, RAIL + 3, PW - 6, PH - 6);
+
+            // 다이아몬드(레일 사이트)
+            ctx.fillStyle = '#f5e9c8';
+            const dm = (x, y) => { ctx.save(); ctx.translate(x, y); ctx.rotate(Math.PI / 4); ctx.fillRect(-10, -10, 20, 20); ctx.restore(); };
+            const off = CB / 2;
+            for (let i = 1; i <= 7; i++) { dm(RAIL + PW * i / 8, off); dm(RAIL + PW * i / 8, LH - off); }
+            for (let j = 1; j <= 3; j++) { dm(off, RAIL + PH * j / 4); dm(LW - off, RAIL + PH * j / 4); }
+
+            // 스팟 (헤드·센터·풋)
+            ctx.fillStyle = 'rgba(255,255,255,.35)';
+            [[RAIL + PW / 4, RAIL + PH / 2], [RAIL + PW / 2, RAIL + PH / 2], [RAIL + PW * 3 / 4, RAIL + PH / 2]].forEach(([x, y]) => {
+                ctx.beginPath(); ctx.arc(x, y, 7, 0, Math.PI * 2); ctx.fill();
+            });
+            ctx.strokeStyle = 'rgba(255,255,255,.10)'; ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.moveTo(RAIL + PW / 4, RAIL); ctx.lineTo(RAIL + PW / 4, RAIL + PH); ctx.stroke();
+
+            // 수구 이동 경로와 쿠션 번호
+            drawTrail();
+
+            // 힌트 경로
+            if (state.hint && state.phase === 'AIM') drawHint(state.hint);
+
+            // 조준선
+            const p = activePlayer();
+            if (p && state.balls.length) {
+                if (p.isHuman && state.phase === 'AIM') {
+                    const adj = state.aim.angle - SQUIRT * state.aim.side;
+                    drawAimGuide(adj, state.aim.power, state.assist);
+                } else if (!p.isHuman && state.phase === 'AI_THINK' && state.aiShot) {
+                    const s = state.aiShot;
+                    drawAimGuide(s.angle - SQUIRT * s.side, s.power, state.assist);
+                }
+            }
+
+            // 공
+            for (let i = 0; i < state.balls.length; i++) drawBall(state.balls[i], p && (state.phase === 'AIM' || state.phase === 'AI_THINK') && p.ballIdx === i);
+        }
+
+        function drawHint(h) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(167,139,250,.95)'; ctx.lineWidth = 6; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+            ctx.setLineDash([22, 14]);
+            ctx.beginPath();
+            h.pts.forEach((pt, i) => i ? ctx.lineTo(pt.x, pt.y) : ctx.moveTo(pt.x, pt.y));
+            ctx.stroke();
+            ctx.setLineDash([]);
+            for (const m of h.marks) {
+                if (m.t === 'c') {
+                    ctx.fillStyle = '#2e1065'; ctx.strokeStyle = '#a78bfa'; ctx.lineWidth = 4;
+                    ctx.beginPath(); ctx.arc(m.x, m.y, 22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                    ctx.fillStyle = '#ddd6fe'; ctx.font = '900 28px "Noto Sans KR", sans-serif';
+                    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ftext(m.n, m.x, m.y + 1);
+                } else {
+                    ctx.strokeStyle = m.n === 2 ? '#34d399' : '#f472b6'; ctx.lineWidth = 6;
+                    ctx.beginPath(); ctx.arc(m.x, m.y, 40, 0, Math.PI * 2); ctx.stroke();
+                }
+            }
+            ctx.restore();
+        }
+
+        function drawTrail() {
+            if (!state.showTrail || !state.trail.length) return;
+            const moving = state.phase === 'MOVING';
+            let fade = 1;
+            if (!moving && state.trailEnd) {
+                fade = 1 - (performance.now() - state.trailEnd) / 1500;
+                if (fade <= 0) { state.trail = []; state.marks = []; return; }
+            }
+            ctx.save();
+            ctx.globalAlpha = moving ? 0.9 : 0.8 * fade;
+            ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 5; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+            ctx.beginPath();
+            state.trail.forEach((pt, i) => i ? ctx.lineTo(pt.x, pt.y) : ctx.moveTo(pt.x, pt.y));
+            ctx.stroke();
+            for (const m of state.marks) {
+                if (m.t === 'c') {
+                    ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 4;
+                    ctx.beginPath(); ctx.arc(m.x, m.y, 22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                    ctx.fillStyle = '#fde047'; ctx.font = '900 28px "Noto Sans KR", sans-serif';
+                    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ftext(m.n, m.x, m.y + 1);
+                } else {
+                    ctx.strokeStyle = m.n === 2 ? '#34d399' : '#f472b6'; ctx.lineWidth = 6;
+                    ctx.beginPath(); ctx.arc(m.x, m.y, 40, 0, Math.PI * 2); ctx.stroke();
+                }
+            }
+            ctx.restore();
+        }
+
+        function drawAimGuide(angle, power, full) {
+            const ci = activePlayer().ballIdx;
+            const cue = state.balls[ci];
+            let px = cue.x, py = cue.y, dx = Math.cos(angle), dy = Math.sin(angle);
+            const segs = [], pts = [];
+            let hit = null;
+            const maxB = full ? 3 : 0;
+            for (let k = 0; k <= maxB; k++) {
+                let tw = Infinity;
+                if (dx > 1e-9) tw = Math.min(tw, (MAX_X - px) / dx); else if (dx < -1e-9) tw = Math.min(tw, (MIN_X - px) / dx);
+                if (dy > 1e-9) tw = Math.min(tw, (MAX_Y - py) / dy); else if (dy < -1e-9) tw = Math.min(tw, (MIN_Y - py) / dy);
+                tw = Math.max(0, tw);
+                let tb = Infinity, target = null;
+                for (let i = 0; i < 3; i++) {
+                    if (i === ci) continue;
+                    const b = state.balls[i];
+                    const fx = b.x - px, fy = b.y - py, proj = fx * dx + fy * dy;
+                    if (proj <= 0) continue;
+                    const perp2 = fx * fx + fy * fy - proj * proj, r2 = 4 * BR * BR;
+                    if (perp2 > r2) continue;
+                    const t = proj - Math.sqrt(r2 - perp2);
+                    if (t >= 0 && t < tb) { tb = t; target = b; }
+                }
+                if (tb < tw) { segs.push([px, py, px + dx * tb, py + dy * tb]); hit = { b: target, x: px + dx * tb, y: py + dy * tb }; break; }
+                const ex = px + dx * tw, ey = py + dy * tw;
+                segs.push([px, py, ex, ey]);
+                if (k === maxB) break;
+                pts.push({ x: ex, y: ey });
+                if (Math.abs(ex - MIN_X) < 1e-6 || Math.abs(ex - MAX_X) < 1e-6) dx = -dx;
+                if (Math.abs(ey - MIN_Y) < 1e-6 || Math.abs(ey - MAX_Y) < 1e-6) dy = -dy;
+                px = ex; py = ey;
+            }
+            if (!full && segs.length) {
+                const s0 = segs[0], len = Math.hypot(s0[2] - s0[0], s0[3] - s0[1]);
+                if (len > 450) { const k = 450 / len; s0[2] = s0[0] + (s0[2] - s0[0]) * k; s0[3] = s0[1] + (s0[3] - s0[1]) * k; hit = null; }
+            }
+
+            ctx.save();
+            ctx.setLineDash([16, 12]); ctx.lineCap = 'round';
+            segs.forEach((sg, i) => {
+                ctx.strokeStyle = `rgba(253,224,71,${Math.max(0.35, 0.9 - i * 0.2)})`;
+                ctx.lineWidth = i === 0 ? 4 : 3;
+                ctx.beginPath(); ctx.moveTo(sg[0], sg[1]); ctx.lineTo(sg[2], sg[3]); ctx.stroke();
+            });
+            ctx.setLineDash([]);
+            pts.forEach((pt, i) => {
+                ctx.fillStyle = 'rgba(15,23,42,.85)'; ctx.strokeStyle = '#fde047'; ctx.lineWidth = 3;
+                ctx.beginPath(); ctx.arc(pt.x, pt.y, 17, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                ctx.fillStyle = '#fde047'; ctx.font = '900 21px "Noto Sans KR", sans-serif';
+                ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ftext(i + 1, pt.x, pt.y + 1);
+            });
+            if (hit && full) {
+                ctx.strokeStyle = 'rgba(253,224,71,.95)'; ctx.lineWidth = 3;
+                ctx.beginPath(); ctx.arc(hit.x, hit.y, BR, 0, Math.PI * 2); ctx.stroke();
+                const nx0 = hit.b.x - hit.x, ny0 = hit.b.y - hit.y, nl = Math.hypot(nx0, ny0) || 1;
+                const nx = nx0 / nl, ny = ny0 / nl;
+                const vn = dx * nx + dy * ny, k = (1 + E_BALL) * 0.5;
+                const cvx = dx - k * vn * nx, cvy = dy - k * vn * ny, cl = Math.hypot(cvx, cvy);
+                const ray = (x, y, ux, uy, color, len) => {
+                    ctx.setLineDash([10, 9]); ctx.strokeStyle = color; ctx.lineWidth = 3;
+                    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + ux * len, y + uy * len); ctx.stroke(); ctx.setLineDash([]);
+                };
+                ray(hit.b.x, hit.b.y, nx, ny, 'rgba(255,255,255,.85)', 380);
+                if (cl > 0.12) ray(hit.x, hit.y, cvx / cl, cvy / cl, 'rgba(125,211,252,.9)', 380);
+            }
+            ctx.restore();
+
+            // 큐대
+            const pull = BR + 26 + power * 260;
+            const sx = cue.x - Math.cos(angle) * pull, sy = cue.y - Math.sin(angle) * pull;
+            const ex = cue.x - Math.cos(angle) * (pull + 1250), ey = cue.y - Math.sin(angle) * (pull + 1250);
+            ctx.save(); ctx.lineCap = 'round';
+            ctx.strokeStyle = '#d97706'; ctx.lineWidth = 15; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
+            ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 13; ctx.beginPath(); ctx.moveTo(sx, sy);
+            ctx.lineTo(cue.x - Math.cos(angle) * (pull + 30), cue.y - Math.sin(angle) * (pull + 30)); ctx.stroke();
+            ctx.restore();
+        }
+
+        function drawBall(b, active) {
+            ctx.save();
+            ctx.fillStyle = 'rgba(0,0,0,.35)';
+            ctx.beginPath(); ctx.arc(b.x + 8, b.y + 10, BR, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = b.color;
+            ctx.beginPath(); ctx.arc(b.x, b.y, BR, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = b.stroke; ctx.lineWidth = 3; ctx.stroke();
+            const g = ctx.createRadialGradient(b.x - 11, b.y - 12, 2, b.x, b.y, BR);
+            g.addColorStop(0, 'rgba(255,255,255,.7)'); g.addColorStop(0.5, 'rgba(255,255,255,.08)'); g.addColorStop(1, 'rgba(0,0,0,.25)');
+            ctx.fillStyle = g; ctx.beginPath(); ctx.arc(b.x, b.y, BR, 0, Math.PI * 2); ctx.fill();
+            // 구분 점: 흰 공 2개, 노란 공 1개
+            ctx.fillStyle = '#1f2937';
+            if (b.id === 0) { [-12, 12].forEach(o => { ctx.beginPath(); ctx.arc(b.x + o, b.y, 3.6, 0, Math.PI * 2); ctx.fill(); }); }
+            else if (b.id === 1) { ctx.beginPath(); ctx.arc(b.x, b.y, 3.6, 0, Math.PI * 2); ctx.fill(); }
+            if (active) {
+                ctx.strokeStyle = 'rgba(251,191,36,.9)'; ctx.lineWidth = 4; ctx.setLineDash([10, 8]);
+                ctx.beginPath(); ctx.arc(b.x, b.y, BR + 11, 0, Math.PI * 2); ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        const STEP_MS = 1000 / 60;
+        let lastTime = 0, pending = 0;
+        function gameLoop(now = 0) {
+            pending += Math.min(now - lastTime, 100);
+            lastTime = now;
+            while (pending >= STEP_MS) { updatePhysics(); pending -= STEP_MS; }
+            drawTable();
+            requestAnimationFrame(gameLoop);
+        }
+
+        let rotateTipDismissed = true;
+        function updateRotateTip() {
+            const show = !rotateTipDismissed && window.innerHeight > window.innerWidth && window.innerWidth < 768;
+            const el = document.getElementById('rotate-tip');
+            el.classList.toggle('hidden', !show);
+            el.classList.toggle('flex', show);
+        }
+        function dismissRotateTip() { rotateTipDismissed = true; updateRotateTip(); }
+        window.addEventListener('resize', () => { resizeCanvas(); updateRotateTip(); });
+        window.addEventListener('orientationchange', () => setTimeout(() => { resizeCanvas(); updateRotateTip(); }, 150));
+        window.onload = function () {
+            setTarget(20); setLevel(3); setFirst('me');
+            updateRotateTip();
+            initBalls();
+            resizeCanvas();
+            new ResizeObserver(resizeCanvas).observe(document.getElementById('table-wrapper'));
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
