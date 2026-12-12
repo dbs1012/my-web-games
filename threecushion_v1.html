@@ -24,6 +24,17 @@
         @media (max-width: 640px) {
             header button { padding: 4px 8px !important; font-size: 11px !important; }
         }
+        @media (max-width: 640px) and (orientation: portrait) {
+            header .hidden { display: none !important; }
+            header > div:first-child span { display: none; }
+            #scoreboard { gap: 4px !important; padding-left: 6px !important; padding-right: 6px !important; }
+            .sb-stats, .sb-bar { display: none !important; }
+            #scoreboard > div { padding: 4px 6px !important; }
+            #scoreboard .text-3xl { font-size: 1.5rem !important; }
+            #status-banner { font-size: 11px !important; padding: 3px 8px !important; }
+            #table-wrapper { min-height: 45dvh; }
+            footer .xl\:inline { display: none !important; }
+        }
         @media (max-height: 520px) {
             header { padding-top: 2px !important; padding-bottom: 2px !important; }
             #scoreboard { padding-top: 2px !important; padding-bottom: 2px !important; }
@@ -1019,7 +1030,7 @@ function traceShot(layout, cueIdx, shot, requireRed) {
             const wrap = document.getElementById('table-wrapper');
             const maxW = wrap.clientWidth - 4, maxH = wrap.clientHeight - 4;
             if (maxW < 50 || maxH < 50) return;
-            portrait = maxH > maxW;
+            portrait = window.innerHeight > window.innerWidth;
             const AW = portrait ? LH : LW, AH = portrait ? LW : LH;
             let w = maxW, h = w * AH / AW;
             if (h > maxH) { h = maxH; w = h * AW / AH; }
@@ -1033,7 +1044,7 @@ function traceShot(layout, cueIdx, shot, requireRed) {
             const r = canvas.getBoundingClientRect();
             if (portrait) {
                 const X = (clientX - r.left) * LH / r.width, Y = (clientY - r.top) * LW / r.height;
-                return { x: Y, y: LH - X };
+                return { x: LW - Y, y: X };
             }
             return { x: (clientX - r.left) * LW / r.width, y: (clientY - r.top) * LH / r.height };
         }
@@ -1172,13 +1183,13 @@ function traceShot(layout, cueIdx, shot, requireRed) {
 
         function ftext(t, x, y) {
             if (!portrait) { ctx.fillText(t, x, y); return; }
-            ctx.save(); ctx.translate(x, y); ctx.rotate(-Math.PI / 2); ctx.fillText(t, 0, 0); ctx.restore();
+            ctx.save(); ctx.translate(x, y); ctx.rotate(Math.PI / 2); ctx.fillText(t, 0, 0); ctx.restore();
         }
 
         function drawTable() {
             ctx.setTransform(1, 0, 0, 1, 0, 0);
             ctx.clearRect(0, 0, canvas.width, canvas.height);
-            if (portrait) { const k = canvas.width / LH; ctx.setTransform(0, k, -k, 0, LH * k, 0); }
+            if (portrait) { const k = canvas.width / LH; ctx.setTransform(0, -k, k, 0, 0, LW * k); }
             else ctx.setTransform(canvas.width / LW, 0, 0, canvas.height / LH, 0, 0);
 
             // 원목 프레임
