@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+</head>
+<body>
+<title>오목</title>
+<meta name="claude:search" content="한국어 오목(Gomoku) 게임. 1~5등급 AI와 대결하거나 둘이서 번갈아 둔다. 나무 바둑판에 흑백 돌을 놓으며 3·3 금수, 렌주룰, 무르기, 힌트를 지원한다.">
+<style>
+:root{--bg:#1d1712;--panel:#2a211a;--line:#4a3b2d;--fg:#f6ecdc;--sub:#b9a58b;--accent:#e8a53a;--ink:#20160c;color-scheme:dark}
+[hidden]{display:none!important}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;background:var(--bg);color:var(--fg);font-family:'Noto Sans KR',system-ui,sans-serif;overflow:hidden;user-select:none}
+button{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-weight:700;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,canvas:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button.on,button.main{background:var(--accent);border-color:var(--accent);color:var(--ink)}
+.bar{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;padding:8px max(16px,env(safe-area-inset-right,0px)) 8px max(16px,env(safe-area-inset-left,0px))}
+#players{display:grid;grid-template-columns:1fr 1fr;width:100%;max-width:560px;margin:0 auto}
+.pl{display:flex;gap:8px;align-items:center;background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:8px 10px;min-width:0}
+.pl.turn{border-color:var(--accent)}
+.dot{width:20px;height:20px;border-radius:50%;flex:none}
+.d1{background:radial-gradient(circle at 35% 30%,#666,#050505 70%)}.d2{background:radial-gradient(circle at 35% 30%,#fff,#c9c3b8 80%)}
+#status{min-height:1.6em;text-align:center;font-weight:700;color:var(--accent);padding:0 16px}
+#wrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;position:relative}
+#result{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(88%,420px);background:rgba(22,15,9,.93);border:3px solid var(--accent);border-radius:20px;padding:18px 16px;text-align:center}
+#result strong{display:block;font-size:clamp(34px,11vw,56px);font-weight:900;color:#ffd27a;line-height:1.25;word-break:keep-all}
+#result div{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+#result button{font-size:17px}
+canvas{border-radius:10px;box-shadow:0 18px 40px rgba(0,0,0,.6);touch-action:none;cursor:pointer}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.78);display:flex;align-items:center;justify-content:center;padding:16px;z-index:5}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px;width:100%;max-width:420px;max-height:100%;overflow-y:auto}
+.box h2{margin:0 0 10px;text-align:center}
+.box h3{margin:14px 0 6px;font-size:13px;color:var(--sub)}
+.row{display:grid;gap:6px;grid-auto-flow:column;grid-auto-columns:1fr}
+.row button{padding:9px 4px}
+.box .wide{width:100%;margin-top:16px}
+@media (orientation:landscape) and (max-height:520px){
+ body{display:grid;grid-template-columns:minmax(0,1fr) 250px;grid-template-rows:auto auto 1fr}
+ #wrap{grid-column:1;grid-row:1/4;height:100%}
+ #players{grid-column:2;grid-template-columns:1fr}
+ #status{grid-column:2}#tools{grid-column:2;align-content:flex-start}
+}
+</style>
+<div class="bar" id="players"></div>
+<div id="status" role="status"></div>
+<main id="wrap"><canvas id="cv" tabindex="0" aria-label="오목판. 방향키로 자리를 고르고 엔터로 둡니다"></canvas><div id="result" role="alertdialog" hidden><strong id="restext"></strong><div><button class="main" id="rematch">한 판 더</button><button id="look">판 보기</button></div></div></main>
+<div class="bar" id="tools">
+ <button id="undo">↶ 무르기</button>
+ <button id="hint">💡 힌트</button>
+ <button id="sfx">🔊</button>
+ <button id="help">📖 규칙</button>
+ <button id="again">🔄 새 게임</button>
+</div>
+<div class="modal" id="setup"><div class="box">
+ <h2>⚫⚪ 오목</h2>
+ <h3>상대</h3><div class="row"><button data-k="mode" data-v="ai">AI 대전</button><button data-k="mode" data-v="pvp">2인 대전</button></div>
+ <div id="aiopt">
+  <h3>AI 등급</h3><div class="row"><button data-k="level" data-v="1">1</button><button data-k="level" data-v="2">2</button><button data-k="level" data-v="3">3</button><button data-k="level" data-v="4">4</button><button data-k="level" data-v="5">5</button></div>
+  <div id="lvtext" style="font-size:13px;color:var(--sub);margin-top:6px;text-align:center"></div>
+  <h3>내 돌 (흑이 먼저 둡니다)</h3><div class="row"><button data-k="side" data-v="1">흑</button><button data-k="side" data-v="2">백</button><button data-k="side" data-v="0">랜덤</button></div>
+ </div>
+ <h3>규칙</h3><div class="row"><button data-k="rule" data-v="std">일반</button><button data-k="rule" data-v="renju">렌주</button><button data-k="rule" data-v="free">자유</button></div>
+ <div id="ruletext" style="font-size:13px;color:var(--sub);margin-top:6px;text-align:center"></div>
+ <button class="main wide" id="start">시작하기</button>
+</div></div>
+<div class="modal" id="rules" hidden><div class="box" style="line-height:1.7">
+ <h2>오목 규칙</h2>
+ <p><b>가로, 세로, 대각선 중 한 줄로 내 돌 5개를 먼저 이으면 이깁니다.</b> 흑부터 번갈아 한 개씩 둡니다.</p>
+ <p>판의 <b style="color:#ff7b6b">빨간 ×</b>는 지금 차례가 둘 수 없는 자리입니다.</p>
+ <ul style="padding-left:18px"><li><b>일반</b>: 흑백 모두 3·3 금지. 정확히 5개만 승리(6개 이상은 인정 안 됨).</li><li><b>렌주</b>: 흑만 3·3, 4·4, 6개 이상 금지. 백은 6개 이상도 승리.</li><li><b>자유</b>: 금지 없음. 5개 이상이면 승리.</li></ul>
+ <p style="color:var(--sub);font-size:13px">3·3은 돌 하나로 '열린 3'이 동시에 두 줄 생기는 수입니다. 5개가 완성되는 수는 금지보다 먼저 인정됩니다.</p>
+ <button class="main wide" id="closehelp">확인</button>
+</div></div>
+<script id="engine">
+const N = 15, DIRS = [[1,0],[0,1],[1,1],[1,-1]];
+const inB = (x, y) => x >= 0 && y >= 0 && x < N && y < N;
+// 판: Int8Array(225), 0 빈칸 1 흑 2 백. rule: 'std'(33 금지) | 'renju' | 'free'
+function run(b, i, c, dx, dy) {                       // i를 c로 봤을 때 그 방향의 연속 개수
+    const x = i % N, y = i / N | 0; let n = 1;
+    for (const s of [1, -1]) for (let k = 1; inB(x + dx*k*s, y + dy*k*s) && b[(y + dy*k*s)*N + x + dx*k*s] === c; k++) n++;
+    return n;
+}
+const exact = (c, rule) => rule === 'std' || (rule === 'renju' && c === 1);
+function makesFive(b, i, c, rule) {
+    return DIRS.some(([dx, dy]) => { const n = run(b, i, c, dx, dy); return exact(c, rule) ? n === 5 : n >= 5; });
+}
+// b[i]=c 가 놓인 상태에서 방향 d의 '4' 개수
+function foursIn(b, i, c, [dx, dy], rule) {
+    const x = i % N, y = i / N | 0, seen = new Set();
+    for (let k = -4; k <= 4; k++) {
+        const ex = x + dx*k, ey = y + dy*k; if (!inB(ex, ey)) continue;
+        const e = ey*N + ex; if (b[e]) continue;
+        b[e] = c;
+        const n = run(b, e, c, dx, dy);
+        if (exact(c, rule) ? n === 5 : n >= 5) {
+            const stones = [e];
+            for (const s of [1, -1]) for (let m = 1; inB(ex + dx*m*s, ey + dy*m*s) && b[(ey+dy*m*s)*N + ex+dx*m*s] === c; m++) stones.push((ey+dy*m*s)*N + ex+dx*m*s);
+            if (stones.includes(i)) seen.add(stones.filter(p => p !== e).sort((a, z) => a - z).join());
+        }
+        b[e] = 0;
+    }
+    return seen.size;
+}
+// 열린 3: 한 수를 더 두면 '열린 4'(양쪽으로 5가 되는 4)가 됨
+function openThreeIn(b, i, c, d, rule, depth) {
+    if (foursIn(b, i, c, d, rule)) return false;
+    const [dx, dy] = d, x = i % N, y = i / N | 0;
+    for (let k = -4; k <= 4; k++) {
+        const ex = x + dx*k, ey = y + dy*k; if (!inB(ex, ey)) continue;
+        const e = ey*N + ex; if (b[e]) continue;
+        b[e] = c;
+        let lo = 0, hi = 0;
+        while (inB(ex - dx*(lo+1), ey - dy*(lo+1)) && b[(ey-dy*(lo+1))*N + ex-dx*(lo+1)] === c) lo++;
+        while (inB(ex + dx*(hi+1), ey + dy*(hi+1)) && b[(ey+dy*(hi+1))*N + ex+dx*(hi+1)] === c) hi++;
+        let open = lo + hi + 1 === 4;
+        if (open) {
+            const a = k - lo, z = k + hi;              // i 기준 연속 4의 범위
+            open = a <= 0 && z >= 0;
+            for (const t of [a - 1, z + 1]) {
+                const px = x + dx*t, py = y + dy*t;
+                if (!inB(px, py) || b[py*N+px]) { open = false; break; }
+                const p = py*N+px; b[p] = c; const n = run(b, p, c, dx, dy); b[p] = 0;
+                if (exact(c, rule) && n !== 5) { open = false; break; }
+            }
+        }
+        b[e] = 0;
+        if (open && (depth > 1 || !forbidden(b, e, c, rule, depth + 1))) return true;
+    }
+    return false;
+}
+// 금지 자리면 이유 문자열, 아니면 ''
+function forbidden(b, i, c, rule, depth = 0) {
+    if (rule === 'free' || (rule === 'renju' && c === 2) || b[i]) return '';
+    b[i] = c;
+    let why = '';
+    if (!makesFive(b, i, c, rule)) {
+        if (rule === 'renju') {
+            if (DIRS.some(([dx, dy]) => run(b, i, c, dx, dy) >= 6)) why = '장목';
+            else if (DIRS.reduce((n, d) => n + foursIn(b, i, c, d, rule), 0) >= 2) why = '4·4';
+        }
+        if (!why && DIRS.filter(d => openThreeIn(b, i, c, d, rule, depth)).length >= 2) why = '3·3';
+    }
+    b[i] = 0;
+    return why;
+}
+function winLine(b, i, rule) {
+    const c = b[i], x = i % N, y = i / N | 0;
+    for (const [dx, dy] of DIRS) {
+        const n = run(b, i, c, dx, dy);
+        if (exact(c, rule) ? n === 5 : n >= 5) {
+            const line = [i];
+            for (const s of [1, -1]) for (let k = 1; inB(x+dx*k*s, y+dy*k*s) && b[(y+dy*k*s)*N+x+dx*k*s] === c; k++) line.push((y+dy*k*s)*N+x+dx*k*s);
+            return line;
+        }
+    }
+    return null;
+}
+
+// ===== AI =====
+const WIN = [], AT = Array.from({ length: N*N }, () => []);
+for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) for (const [dx, dy] of DIRS) {
+    if (!inB(x + dx*4, y + dy*4)) continue;
+    const cells = [0,1,2,3,4].map(k => (y+dy*k)*N + x+dx*k);
+    cells.forEach(p => AT[p].push(WIN.length)); WIN.push(cells);
+}
+const VAL = [0, 1, 12, 140, 1800, 100000];
+const ATT = [1, 14, 160, 3000, 1e6], DEF = [0, 10, 120, 1500, 1e5];
+function Position(board, rule) {
+    const b = Int8Array.from(board), cnt = [null, new Int8Array(WIN.length), new Int8Array(WIN.length)];
+    let score = 0;                                     // 흑 관점
+    const wv = w => cnt[1][w] && cnt[2][w] ? 0 : VAL[cnt[1][w]] - VAL[cnt[2][w]];
+    const add = (i, c, d) => { for (const w of AT[i]) { score -= wv(w); cnt[c][w] += d; score += wv(w); } };
+    b.forEach((c, i) => { if (c) add(i, c, 1); });
+    return {
+        b, rule, cnt,
+        put(i, c) { b[i] = c; add(i, c, 1); },
+        take(i) { add(i, b[i], -1); b[i] = 0; },
+        score(c) { return c === 1 ? score : -score; },
+        heur(i, c) {                                   // 그 자리의 공격 + 수비 가치
+            let v = 0; const o = 3 - c;
+            for (const w of AT[i]) { if (!cnt[o][w]) v += ATT[cnt[c][w]]; if (!cnt[c][w]) v += DEF[cnt[o][w]]; }
+            return v;
+        }
+    };
+}
+function near(b) {
+    const out = [], mark = new Uint8Array(N*N); let any = false;
+    for (let i = 0; i < N*N; i++) if (b[i]) {
+        any = true; const x = i % N, y = i / N | 0;
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+            const p = (y+dy)*N + x+dx;
+            if (inB(x+dx, y+dy) && !b[p] && !mark[p]) { mark[p] = 1; out.push(p); }
+        }
+    }
+    return any ? out : [112];
+}
+const legal = (P, i, c) => !P.b[i] && !forbidden(P.b, i, c, P.rule);
+function ordered(P, c, limit) {
+    const list = near(P.b).map(i => [i, P.heur(i, c)]).sort((a, z) => z[1] - a[1]), out = [];
+    for (const [i] of list) { if (legal(P, i, c)) out.push(i); if (out.length >= limit) break; }
+    return out;
+}
+// c가 두면 바로 5가 되는 자리들
+function fivePoints(P, c) {
+    const s = new Set(), o = 3 - c;
+    for (let w = 0; w < WIN.length; w++) if (P.cnt[c][w] === 4 && !P.cnt[o][w])
+        for (const p of WIN[w]) if (!P.b[p] && makesFive(P.b, p, c, P.rule)) s.add(p);
+    return [...s];
+}
+const clock = { end: 0, nodes: 0 };
+const TIMEOUT = {};
+const tickClock = () => { if ((++clock.nodes & 63) === 0 && Date.now() > clock.end) throw TIMEOUT; };
+// 연속 4로 이기는 수순 찾기 (VCF)
+function vcf(P, c, depth) {
+    tickClock();
+    const mine = fivePoints(P, c); if (mine.length) return mine[0];
+    if (depth <= 0) return -1;
+    const o = 3 - c, theirs = fivePoints(P, o);
+    const tries = new Set();
+    for (let w = 0; w < WIN.length; w++) if (P.cnt[c][w] === 3 && !P.cnt[o][w]) for (const p of WIN[w]) if (!P.b[p]) tries.add(p);
+    for (const p of tries) {
+        if (theirs.length && !theirs.includes(p)) continue;
+        if (!legal(P, p, c)) continue;
+        P.put(p, c);
+        let ok = false;
+        const threats = fivePoints(P, c);
+        if (threats.length >= 2) ok = fivePoints(P, o).length === 0;
+        else if (threats.length === 1) {
+            const q = threats[0];
+            if (forbidden(P.b, q, o, P.rule)) ok = fivePoints(P, o).length === 0;
+            else { P.put(q, o); ok = !makesFive(P.b, q, o, P.rule) && vcf(P, c, depth - 1) >= 0; P.take(q); }
+        }
+        P.take(p);
+        if (ok) return p;
+    }
+    return -1;
+}
+function negamax(P, c, depth, alpha, beta, width, ply) {
+    tickClock();
+    if (fivePoints(P, c).length) return 1e7 - ply;
+    const o = 3 - c, block = fivePoints(P, o).filter(p => legal(P, p, c));
+    if (depth <= 0 && !block.length) return P.score(c) * (1) - P.score(o) * 0.15;
+    if (depth <= -6) return P.score(c);
+    const moves = block.length ? [block[0]] : ordered(P, c, width);
+    if (!moves.length) return 0;
+    for (const m of moves) {
+        P.put(m, c);
+        const v = -negamax(P, o, depth - 1, -beta, -alpha, width, ply + 1);
+        P.take(m);
+        if (v > alpha) alpha = v;
+        if (alpha >= beta) break;
+    }
+    return alpha;
+}
+function chooseMove(board, c, level, rule) {
+    const P = Position(board, rule), o = 3 - c, rnd = Math.random;
+    const all = ordered(P, c, 30);
+    if (!all.length) { for (let i = 0; i < N*N; i++) if (legal(P, i, c)) return i; return -1; }
+    const win = fivePoints(P, c).find(p => legal(P, p, c));
+    const block = fivePoints(P, o).find(p => legal(P, p, c));
+    const soft = (top, spread) => { const s = all.slice(0, top); return s[Math.floor(Math.pow(rnd(), spread) * s.length)]; };
+    if (level === 1) {
+        if (win !== undefined && rnd() < 0.85) return win;
+        if (block !== undefined && rnd() < 0.55) return block;
+        return soft(8, 1);
+    }
+    if (win !== undefined) return win;
+    if (block !== undefined) return block;
+    if (level === 2) return soft(4, 2.2);
+    const count = board.reduce((n, v) => n + !!v, 0);
+    if (count === 0) return 112;
+    clock.end = Date.now() + (level === 5 ? 2500 : level === 4 ? 1200 : 700); clock.nodes = 0;
+    let best = all[0];
+    try {
+        if (level >= 4) {
+            const k = vcf(P, c, level === 5 ? 14 : 6); if (k >= 0) return k;
+        }
+    } catch (e) { if (e !== TIMEOUT) throw e; return best; }
+    let moves = all.slice(0, level === 3 ? 8 : level === 4 ? 12 : 16);
+    if (level >= 4) {                                  // 상대에게 연속 4 승리를 주는 수는 제외
+        const safe = [], save = clock.end;
+        try {
+            for (const m of moves) { P.put(m, c); const k = vcf(P, o, level === 5 ? 10 : 5); P.take(m); if (k < 0) safe.push(m); }
+            if (safe.length) moves = safe;
+        } catch (e) { if (e !== TIMEOUT) throw e; return safe[0] ?? best; }
+        best = moves[0]; clock.end = save;
+    }
+    const maxDepth = level === 3 ? 2 : level === 4 ? 4 : 10, width = level === 5 ? 10 : 8;
+    const snapshot = Int8Array.from(P.b);
+    try {
+        for (let d = 2; d <= maxDepth; d += 2) {
+            let alpha = -Infinity, pick = moves[0];
+            for (const m of moves) {
+                P.put(m, c);
+                const v = -negamax(P, o, d - 1, -Infinity, -alpha, width, 1);
+                P.take(m);
+                if (v > alpha) { alpha = v; pick = m; }
+            }
+            best = pick; moves = [pick, ...moves.filter(m => m !== pick)];
+            if (alpha > 9e6) break;
+        }
+    } catch (e) { if (e !== TIMEOUT) throw e; }
+    return best;
+}
+
+</script>
+<script>
+const $=id=>document.getElementById(id), cv=$('cv'), ctx=cv.getContext('2d');
+const opt={mode:'ai',level:2,side:1,rule:'std',sfx:true,wins:{}};
+try{Object.assign(opt,JSON.parse(localStorage.getItem('omok')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('omok',JSON.stringify(opt))}catch(e){}};
+const LV=['','처음 하는 분용. 실수를 자주 해요','가끔 빈틈이 있어요','기본기가 있어요. 방심하면 져요','수를 몇 개 내다봐요','가장 강해요. 연속 공격을 노려요'];
+const RULE={std:'흑백 모두 3·3 금지',renju:'흑만 3·3 · 4·4 · 장목 금지',free:'금지 없음'};
+let board=new Int8Array(225),moves=[],turn=1,human=1,over=true,thinking=false,pending=-1,cursor=112,hintAt=-1,line=null,job=0,banned=new Set();
+
+// AI는 별도 스레드에서 계산 (안 되면 화면에서 직접)
+let worker=null;
+function makeWorker(){
+ try{const src=$('engine').textContent+';onmessage=e=>{const d=e.data;postMessage({job:d.job,m:chooseMove(d.board,d.c,d.level,d.rule)})}';
+  worker=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));}catch(e){worker=null}
+}
+function think(level,done){
+ const my=++job,args={job:my,board:Int8Array.from(board),c:turn,level,rule:opt.rule};
+ thinking=true;update();
+ let answered=false;
+ const finish=m=>{if(my!==job||answered)return;answered=true;thinking=false;done(m)};
+ const local=()=>setTimeout(()=>{if(my===job)finish(chooseMove(args.board,args.c,level,args.rule))},40);
+ if(!worker)makeWorker();
+ if(!worker)return local();
+ worker.onmessage=e=>{if(e.data.job===my)finish(e.data.m)};
+ worker.onerror=()=>{worker=null;local()};
+ worker.postMessage(args);
+ setTimeout(()=>{if(my===job&&!answered){worker&&worker.terminate();worker=null;local()}},6000);
+}
+function cancel(){job++;thinking=false;if(worker){worker.terminate();worker=null}}
+
+const aiTurn=()=>opt.mode==='ai'&&turn!==human;
+const name=c=>opt.mode==='pvp'?(c===1?'흑':'백'):(c===human?'나':`AI ${opt.level}등급`);
+function start(){
+ cancel();save();$('setup').hidden=true;$('result').hidden=true;
+ human=opt.side||(Math.random()<.5?1:2);
+ board=new Int8Array(225);moves=[];turn=1;over=false;pending=-1;hintAt=-1;line=null;cursor=112;
+ next();
+}
+function next(){
+ banned=new Set();
+ if(!over&&!aiTurn())for(let i=0;i<225;i++)if(!board[i]&&forbidden(board,i,turn,opt.rule))banned.add(i);
+ if(!over&&!board.some((v,i)=>!v&&!forbidden(board,i,turn,opt.rule))){over=true;say('둘 곳이 없어 비겼습니다');announce('비겼습니다')}
+ if(!over&&aiTurn()){
+  const t=Date.now();say('AI가 생각 중…');
+  think(opt.level,m=>{const my=job;thinking=true;update();setTimeout(()=>{if(my===job){thinking=false;play(m)}},Math.max(0,450-(Date.now()-t)))});
+ }else if(!over)say(opt.mode==='pvp'?`${name(turn)} 차례`:'내 차례예요');
+ update();
+}
+function play(i){
+ if(over||i<0||board[i])return;
+ board[i]=turn;moves.push(i);pending=-1;hintAt=-1;cursor=i;click();
+ line=winLine(board,i,opt.rule);
+ if(line){
+  over=true;banned=new Set();
+  if(opt.mode==='ai'){const k=opt.level;opt.wins[k]=opt.wins[k]||[0,0];opt.wins[k][turn===human?0:1]++;save()}
+  const msg=opt.mode==='pvp'?`🎉 ${name(turn)} 승리!`:turn===human?'🎉 이겼습니다!':'졌습니다';
+  say(msg);const my=job;setTimeout(()=>{if(my===job&&over&&line)announce(msg)},500);
+  update();return;
+ }
+ if(moves.length===225){over=true;say('비겼습니다');announce('비겼습니다');update();return}
+ turn=3-turn;next();
+}
+function tryPlace(i,direct){
+ if(over||thinking||aiTurn()||board[i])return;
+ const why=forbidden(board,i,turn,opt.rule);
+ if(why){pending=-1;say(`${why} 자리라 둘 수 없어요`);update();return}
+ if(direct||pending===i)return play(i);
+ pending=i;hintAt=-1;say('한 번 더 누르면 돌이 놓여요');update();
+}
+function undo(){
+ if(!moves.length)return;
+ cancel();$('result').hidden=true;
+ const pop=()=>{board[moves.pop()]=0};
+ const wasOver=over;
+ if(wasOver&&line&&opt.mode==='ai'){const w=opt.wins[opt.level];const last=board[moves[moves.length-1]];if(w){w[last===human?0:1]--;save()}}
+ over=false;line=null;pending=-1;hintAt=-1;
+ pop();
+ if(opt.mode==='ai')while(moves.length&&(moves.length%2?2:1)!==human)pop();
+ turn=moves.length%2?2:1;next();
+}
+function say(t){$('status').textContent=t}
+function announce(t){$('restext').textContent=t;$('result').hidden=false}
+function update(){
+ const card=c=>{const rec=opt.mode==='ai'&&c!==human&&opt.wins[opt.level];
+  return `<div class="pl ${!over&&turn===c?'turn':''}"><span class="dot d${c}"></span><div><b>${name(c)}</b><div style="font-size:12px;color:var(--sub)">${c===1?'흑':'백'}${rec?` · 내 전적 ${rec[0]}승 ${rec[1]}패`:''}</div></div></div>`};
+ $('players').innerHTML=card(1)+card(2);
+ $('undo').disabled=!moves.some((_,k)=>opt.mode==='pvp'||(k%2?2:1)===human);
+ $('hint').disabled=over||thinking||aiTurn();
+ $('sfx').textContent=opt.sfx?'🔊':'🔇';$('sfx').setAttribute('aria-label',opt.sfx?'소리 끄기':'소리 켜기');
+ draw();
+}
+
+// 그리기
+let S=0,wood=null,kb=false;
+const pos=k=>S*(k+1)/16;
+function resize(){
+ const w=$('wrap'),s=Math.floor(Math.min(w.clientWidth-16,w.clientHeight-8));if(s<100)return;
+ const d=Math.min(devicePixelRatio||1,2.5);S=s;cv.style.width=cv.style.height=s+'px';cv.width=cv.height=Math.round(s*d);ctx.setTransform(cv.width/s,0,0,cv.width/s,0,0);
+ wood=document.createElement('canvas');wood.width=wood.height=cv.width;
+ const c=wood.getContext('2d');c.scale(cv.width/s,cv.width/s);
+ const g=c.createLinearGradient(0,0,s,s);g.addColorStop(0,'#e9c17b');g.addColorStop(1,'#cf9c55');c.fillStyle=g;c.fillRect(0,0,s,s);
+ let seed=11;const r=()=>(seed=seed*16807%2147483647)/2147483647;
+ for(let i=0;i<130;i++){const y=r()*s,a=r()*3,p=r()*9;c.strokeStyle=`rgba(120,70,20,${.06+r()*.18})`;c.lineWidth=.4+r()*1.8;c.beginPath();for(let x=0;x<=s;x+=6)c.lineTo(x,y+Math.sin(x/(40+a*30)+p)*a);c.stroke()}
+ c.strokeStyle='#4a2e12';c.lineWidth=Math.max(.8,s/600);
+ for(let k=0;k<15;k++){c.beginPath();c.moveTo(pos(0),pos(k));c.lineTo(pos(14),pos(k));c.moveTo(pos(k),pos(0));c.lineTo(pos(k),pos(14));c.stroke()}
+ c.fillStyle='#3a220c';for(const [x,y] of [[3,3],[11,3],[7,7],[3,11],[11,11]]){c.beginPath();c.arc(pos(x),pos(y),s/160,0,7);c.fill()}
+ draw();
+}
+function stone(i,color,alpha){
+ const x=pos(i%15),y=pos(i/15|0),R=S/16*.46;ctx.globalAlpha=alpha;
+ ctx.fillStyle='rgba(50,25,0,.35)';ctx.beginPath();ctx.arc(x+R*.14,y+R*.2,R,0,7);ctx.fill();
+ const g=ctx.createRadialGradient(x-R*.35,y-R*.4,R*.05,x,y,R);
+ if(color===1){g.addColorStop(0,'#777');g.addColorStop(.45,'#222');g.addColorStop(1,'#030303')}else{g.addColorStop(0,'#fff');g.addColorStop(.7,'#efeae0');g.addColorStop(1,'#b7ae9e')}
+ ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,R,0,7);ctx.fill();ctx.globalAlpha=1;
+}
+function draw(){
+ if(!wood)return;
+ ctx.drawImage(wood,0,0,S,S);
+ const R=S/16*.46,at=(i,f)=>{const x=pos(i%15),y=pos(i/15|0);ctx.beginPath();f(x,y);ctx.stroke()};
+ for(let i=0;i<225;i++)if(board[i])stone(i,board[i],1);
+ ctx.strokeStyle='#d62f1f';ctx.lineWidth=2;
+ if(!over)for(const i of banned)at(i,(x,y)=>{const d=R*.45;ctx.moveTo(x-d,y-d);ctx.lineTo(x+d,y+d);ctx.moveTo(x+d,y-d);ctx.lineTo(x-d,y+d)});
+ if(moves.length)at(moves[moves.length-1],(x,y)=>ctx.arc(x,y,R*.32,0,7));
+ if(line){ctx.lineWidth=3;for(const i of line)at(i,(x,y)=>ctx.arc(x,y,R*1.05,0,7))}
+ if(pending>=0){stone(pending,turn,.55);ctx.strokeStyle='#d62f1f';ctx.lineWidth=2;at(pending,(x,y)=>ctx.arc(x,y,R*1.12,0,7))}
+ if(hintAt>=0){ctx.strokeStyle='#6d28d9';ctx.lineWidth=3.5;at(hintAt,(x,y)=>ctx.arc(x,y,R*.9,0,7))}
+ if(kb&&!over){ctx.strokeStyle='#1d4ed8';ctx.lineWidth=2;at(cursor,(x,y)=>ctx.rect(x-R,y-R,R*2,R*2))}
+}
+
+// 소리: 돌이 나무판에 부딪히는 '딱' (짧은 타격 잡음 + 단단한 울림)
+let ac=null;
+function stoneSound(c,t){
+ const out=c.createGain();out.gain.value=.55;out.connect(c.destination);
+ const len=Math.floor(c.sampleRate*.012),buf=c.createBuffer(1,len,c.sampleRate),d=buf.getChannelData(0);
+ for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,4);
+ const n=c.createBufferSource(),f=c.createBiquadFilter(),ng=c.createGain();
+ n.buffer=buf;f.type='highpass';f.frequency.value=1500;ng.gain.value=.9;n.connect(f).connect(ng).connect(out);n.start(t);
+ for(const [hz,dur,vol] of [[2150,.03,.3],[3400,.018,.18],[1050,.045,.3],[420,.06,.25]]){
+  const o=c.createOscillator(),g=c.createGain();o.frequency.value=hz*(1+(Math.random()-.5)*.04);
+  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g).connect(out);o.start(t);o.stop(t+dur+.01)}
+}
+function click(){
+ if(!opt.sfx)return;
+ try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();stoneSound(ac,ac.currentTime+.005)}catch(e){}
+}
+
+cv.addEventListener('pointerup',e=>{
+ const r=cv.getBoundingClientRect(),x=Math.round((e.clientX-r.left)/r.width*16-1),y=Math.round((e.clientY-r.top)/r.height*16-1);
+ if(x<0||y<0||x>14||y>14)return;kb=false;cursor=y*15+x;
+ tryPlace(cursor,true);          // 한 번 누르면 바로 둠 (잘못 두면 무르기)
+});
+cv.addEventListener('keydown',e=>{
+ const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+ if(d){kb=true;const x=Math.max(0,Math.min(14,cursor%15+d[0])),y=Math.max(0,Math.min(14,(cursor/15|0)+d[1]));cursor=y*15+x;draw()}
+ else if(e.key==='Enter'||e.key===' '){tryPlace(cursor,true)}else return;
+ e.preventDefault();
+});
+$('undo').onclick=undo;
+$('hint').onclick=()=>{say('좋은 자리를 찾는 중…');think(5,m=>{hintAt=m;say('보라색 고리 자리를 추천해요');update()})};
+$('sfx').onclick=()=>{opt.sfx=!opt.sfx;save();update()};
+$('help').onclick=()=>$('rules').hidden=false;
+$('closehelp').onclick=()=>$('rules').hidden=true;
+const marks=()=>{document.querySelectorAll('[data-k]').forEach(b=>b.classList.toggle('on',String(opt[b.dataset.k])===b.dataset.v));$('aiopt').hidden=opt.mode!=='ai';$('lvtext').textContent=LV[opt.level];$('ruletext').textContent=RULE[opt.rule]};
+document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{opt[b.dataset.k]=['level','side'].includes(b.dataset.k)?+b.dataset.v:b.dataset.v;marks()});
+$('start').onclick=start;
+$('rematch').onclick=start;
+$('look').onclick=()=>$('result').hidden=true;
+$('again').onclick=()=>{$('result').hidden=true;cancel();over=true;pending=-1;$('setup').hidden=false;marks();update()};
+new ResizeObserver(resize).observe($('wrap'));
+marks();update();resize();
+</script>
+
+</body>
+</html>
